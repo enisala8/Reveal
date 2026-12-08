@@ -11,6 +11,7 @@ export type NpcState =
   | 'AMBIENT_ACTION'
   | 'CHAT'
   | 'WALL_REACT'
+  | 'PANIC'
   | 'EXITING'
   | 'CHOREOGRAPHED'
   | 'COLLAPSED'
@@ -359,48 +360,85 @@ export class AgentAI {
     }
   }
 
-  triggerDroughtCollapse(onDeathIncrement: (n: number) => void): void {
+  triggerDroughtCollapse(
+    onDeathIncrement: (n: number, x: number, y: number) => void
+  ): void {
     const victims = this.npcs.filter((n) => n.spawned).slice(0, 6);
     victims.forEach((npc, idx) => {
-      this.showBubble(npc, '💧', 3.0);
-      this.scene.time.delayedCall(420 + idx * 180, () => {
+      this.showBubble(npc, '💧', 3.6);
+      this.scene.time.delayedCall(650 + idx * 420, () => {
+        if (npc.state === 'COLLAPSED') return;
         this.collapseNpc(npc);
-        onDeathIncrement(1);
+        onDeathIncrement(1, npc.x, npc.y);
       });
     });
   }
 
-  triggerChaosCollapse(onDeathIncrement: (n: number) => void): void {
-    const victims = this.npcs.filter((n) => n.spawned && n.id !== 'spear_1').slice(0, 5);
-    victims.forEach((npc, idx) => {
-      this.showBubble(npc, '⚡', 1.6);
-      this.scene.time.delayedCall(220 + idx * 200, () => {
-        this.collapseNpc(npc);
-        onDeathIncrement(1);
+  triggerChaosCollapse(
+    onDeathIncrement: (n: number, x: number, y: number) => void,
+    onThrowSpear: (x0: number, y0: number, x1: number, y1: number, onHit: () => void) => void
+  ): void {
+    const panicBubbles = ['😱', '💢', '!'];
+    // Put everyone into armed frantic PANIC running & chasing!
+    for (const npc of this.npcs) {
+      if (!npc.spawned || npc.state === 'COLLAPSED') continue;
+      npc.state = 'PANIC';
+      npc.rig.setProp('spear');
+      const pt = this.navGrid.getRandomWalkablePoint();
+      npc.path = this.navGrid.findPath(npc.x, npc.y, pt.x, pt.y);
+      npc.pathIndex = 0;
+      this.showBubble(
+        npc,
+        panicBubbles[Math.floor(Math.random() * panicBubbles.length)],
+        3.8
+      );
+    }
+
+    // Staggered dramatic spear throws hitting villagers across the 4-second sequence!
+    const active = this.npcs.filter((n) => n.spawned);
+    const victims = active.slice(1, 6);
+    victims.forEach((victim, idx) => {
+      this.scene.time.delayedCall(450 + idx * 580, () => {
+        if (victim.state === 'COLLAPSED') return;
+        const thrower = active[0] ?? victim;
+        onThrowSpear(thrower.x, thrower.y - 16, victim.x, victim.y - 14, () => {
+          if (victim.state === 'COLLAPSED') return;
+          this.collapseNpc(victim);
+          onDeathIncrement(1, victim.x, victim.y);
+        });
       });
     });
   }
 
-  triggerPyrophobiaPanic(onDeathIncrement: (n: number) => void): void {
+  triggerPyrophobiaPanic(
+    onDeathIncrement: (n: number, x: number, y: number) => void,
+    onThrowWater: (x0: number, y0: number, x1: number, y1: number) => void
+  ): void {
     const victim = this.getNpcById('log_curious');
     if (victim && victim.spawned) {
       victim.state = 'CHOREOGRAPHED';
       victim.path = this.navGrid.findPath(victim.x, victim.y, 152, 344);
       victim.pathIndex = 0;
-      this.scene.time.delayedCall(480, () => {
+      this.scene.time.delayedCall(550, () => {
+        if (victim.state === 'COLLAPSED') return;
         this.collapseNpc(victim);
-        onDeathIncrement(1);
+        onDeathIncrement(1, victim.x, victim.y);
       });
     }
+    // Tribe panics and splashes water from the pond onto the burning log!
     const helpers = this.npcs
       .filter((n) => n.spawned && n.id !== 'log_curious' && n.id !== 'shiver_1')
-      .slice(0, 4);
+      .slice(0, 5);
     helpers.forEach((npc, i) => {
-      npc.state = 'CHOREOGRAPHED';
-      this.showBubble(npc, '💦', 2.4);
-      const dest = this.navGrid.findNearestWalkable(126 + (i - 1.5) * 28, 398);
+      npc.state = 'PANIC';
+      npc.rig.setProp('cup');
+      this.showBubble(npc, i % 2 === 0 ? '😱' : '💦', 3.4);
+      const dest = this.navGrid.findNearestWalkable(126 + (i - 2) * 26, 396);
       npc.path = this.navGrid.findPath(npc.x, npc.y, dest.x, dest.y);
       npc.pathIndex = 0;
+      this.scene.time.delayedCall(900 + i * 320, () => {
+        onThrowWater(188 + (i - 2) * 18, 434, 112, 358);
+      });
     });
   }
 
@@ -587,6 +625,14 @@ export class AgentAI {
         npc.stateTimer -= dtSeconds;
         if (npc.stateTimer <= 0) {
           this.startWanderToPoi(npc);
+        }
+      } else if (npc.state === 'PANIC') {
+        const moving = this.followPath(npc, 68, dtSeconds);
+        pose = 'panic';
+        if (!moving) {
+          const nextPt = this.navGrid.getRandomWalkablePoint();
+          npc.path = this.navGrid.findPath(npc.x, npc.y, nextPt.x, nextPt.y);
+          npc.pathIndex = 0;
         }
       } else if (npc.state === 'CHOREOGRAPHED') {
         const moving = this.followPath(npc, 58, dtSeconds);

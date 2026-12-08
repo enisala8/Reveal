@@ -5,6 +5,7 @@ const INK = 0x2b1e14;
 export type RigPose =
   | 'idle'
   | 'walk'
+  | 'panic'
   | 'drink'
   | 'pick_fruit'
   | 'shiver'
@@ -278,6 +279,17 @@ export class CavemanRig {
       tBodyY = -hop * 2.6;
       tBodyRot = s * 0.06;
       tHeadRot = -s * 0.04;
+    } else if (pose === 'panic') {
+      // Frantic fast running with arms thrown high in panic!
+      const s = Math.sin(phase * 2.1);
+      const hop = Math.abs(s);
+      tFL = s * 0.88;
+      tBL = -s * 0.88;
+      tFA = -2.45 + s * 0.45;
+      tBA = -2.45 - s * 0.45;
+      tBodyY = -hop * 4.2;
+      tBodyRot = s * 0.14;
+      tHeadRot = -s * 0.16;
     } else if (pose === 'idle') {
       const b = Math.sin(phase * 0.45);
       tBodyY = -Math.max(0, b) * 0.9;

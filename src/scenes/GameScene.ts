@@ -41,11 +41,14 @@ export class GameScene extends Phaser.Scene {
   private fxClock = 0;
   private birdX = -30;
   private birdY = 148;
-  private pondDryLevel = 0; // 0 = full water, 0.35 = receding, 1 = cracked dry mud
+  private pondDryLevel = 0; // 0 = full water, 0.45 = receding, 1 = cracked dry mud
   private fireActiveOnLog = false;
+  private fireLogScale = 1.0;
   private campfireActive = false;
   private spearStuckInTree = false;
   private fishState: 'none' | 'floating' | 'bank' | 'roasted' = 'none';
+  private atmosphereOverlay!: Phaser.GameObjects.Rectangle;
+  private floppingFishActive = false;
 
   // Timers
   private tribeAutoSpawnTimer: Phaser.Time.TimerEvent | null = null;
@@ -104,7 +107,12 @@ export class GameScene extends Phaser.Scene {
     this.agentAI = new AgentAI(this, this.episode);
     this.scheduleTribeAutoSpawn();
 
-    // 6. Slow-motion subtle tint & Clean Green 4-Corner L-Bracket Viewfinder
+    // 6. Cinematic Atmosphere Tint, Slow-motion Tint & Clean Green 4-Corner L-Bracket Viewfinder
+    this.atmosphereOverlay = this.add
+      .rectangle(195, 422, 390, 844, 0x000000, 0)
+      .setDepth(840)
+      .setVisible(false);
+
     this.slowMoOverlay = this.add
       .rectangle(195, 422, 390, 844, 0x162418, 0.14)
       .setDepth(850)
@@ -525,6 +533,7 @@ export class GameScene extends Phaser.Scene {
           duration: 180,
         });
 
+        audioManager.playSlowMoOpen();
         hapticsManager.light();
         eventBus.emit('capture:started', { x: this.viewfinderPos.x, y: this.viewfinderPos.y });
       }
@@ -606,6 +615,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       this.agentAI.triggerWallReaction();
+      audioManager.playCrowdReact();
       eventBus.emit('broadcast:landed', sketchPayload);
       this.targetTimeScale = 1;
 
@@ -632,55 +642,83 @@ export class GameScene extends Phaser.Scene {
 
     if (branchId === 'spear_chaos') {
       if (stage === 1) {
-        // Toss a spinning spear into the air
         this.animateProjectile(128, 260, 146, 200, 0x7b522c, 'spear');
       } else if (stage === 2) {
-        // Spear flies and sticks visibly into the upper-left tree
+        audioManager.setMood('tense');
         this.animateProjectile(132, 268, leftTree.x + 14, leftTree.y, 0x7b522c, 'spear', () => {
           this.spearStuckInTree = true;
+          audioManager.playImpact();
         });
       } else if (stage === 3) {
+        // Cinematic Bad Ending 1 (Chaos): crimson atmosphere, armed panic chase, flying spears & +1 Death!
         this.spearStuckInTree = false;
-        this.animateProjectile(leftTree.x + 14, leftTree.y, 178, 310, 0x7b522c, 'spear');
-        this.agentAI.triggerChaosCollapse((n) => this.worldState.addDeaths(n));
+        audioManager.setMood('tense');
+        audioManager.playDisasterSting();
+        this.showAtmosphereWash(0x9b221a, 0.24);
+        this.agentAI.triggerChaosCollapse(
+          (n, dx, dy) => this.recordDramaticDeath(n, dx, dy),
+          (x0, y0, x1, y1, onHit) => {
+            this.animateProjectile(x0, y0, x1, y1, 0x7b522c, 'spear', onHit);
+          }
+        );
       }
     } else if (branchId === 'lightning_fear') {
       if (stage === 1) {
-        // Dark storm rumble flash
         this.flashScreen(0x2d3a4b, 0.28, 320);
+        audioManager.playThunder();
       } else if (stage === 2) {
-        // Lightning strikes the fallen log -> slow-burning fire starts! (tree_burning = true)
         this.strikeLightning(fallenLog.cx, fallenLog.cy - 8);
         this.fireActiveOnLog = true;
+        this.fireLogScale = 1.0;
+        audioManager.playFireCrackle();
       } else if (stage === 3) {
-        // Curious villager burns, tribe splashes water & extinguishes fire
-        this.agentAI.triggerPyrophobiaPanic((n) => this.worldState.addDeaths(n));
-        this.time.delayedCall(950, () => {
+        // Cinematic Bad Ending 2 (Pyrophobia): fire surges, curious villager falls, tribe throws pond water & douses it!
+        audioManager.setMood('tense');
+        audioManager.playDisasterSting();
+        this.fireLogScale = 1.55;
+        this.showAtmosphereWash(0x7c341a, 0.2);
+        this.agentAI.triggerPyrophobiaPanic(
+          (n, dx, dy) => this.recordDramaticDeath(n, dx, dy),
+          (x0, y0, x1, y1) => {
+            audioManager.playSplash();
+            this.animateProjectile(x0, y0, x1, y1, 0x6ec9e8, 'water', () => {
+              this.spawnSteamBurst(x1, y1, 7);
+            });
+          }
+        );
+        this.time.delayedCall(2500, () => {
           this.fireActiveOnLog = false;
-          this.spawnSteamBurst(fallenLog.cx, fallenLog.cy - 10, 12);
+          this.spawnSteamBurst(fallenLog.cx, fallenLog.cy - 10, 18);
+          audioManager.playSplash();
         });
       }
     } else if (branchId === 'wet_warmth') {
       if (stage === 1) {
         this.spawnWaterSplash(144, 494);
+        audioManager.playSplash();
       } else if (stage === 2) {
         this.spawnWaterSplash(128, 508);
+        audioManager.playSplash();
       } else if (stage === 3) {
-        // Crossroad Victory 1 (Warmth): campfire lights up in lower clearing & tribe celebrates!
+        // Cinematic Victory 1 (Warmth): warm golden sunlight wash, crackling campfire, tribe celebrates!
         this.campfireActive = true;
+        audioManager.setMood('victory');
+        audioManager.playFireCrackle();
+        this.showAtmosphereWash(0xffd76e, 0.18);
         this.agentAI.triggerWarmthCelebration(campfire);
         this.spawnWarmSparkles(fallenLog.cx, fallenLog.cy - 10);
         this.spawnWarmSparkles(campfire.x, campfire.y - 10);
+        this.time.delayedCall(1200, () => this.spawnWarmSparkles(campfire.x, campfire.y - 14));
+        this.time.delayedCall(2400, () => this.spawnWarmSparkles(campfire.x, campfire.y - 14));
       }
     } else if (branchId === 'fish_cooking') {
       if (stage === 1) {
-        // Stone arcs into pond -> splash -> floating fish
         this.animateProjectile(314, 502, pond.cx + 16, pond.cy, 0x8e897f, 'stone', () => {
           this.spawnWaterSplash(pond.cx + 16, pond.cy);
+          audioManager.playSplash();
           this.fishState = 'floating';
         });
       } else if (stage === 2) {
-        // Fish placed on bank -> 5 seconds later lightning strikes & roasts it!
         this.fishState = 'bank';
         if (this.fishLightningTimer) this.fishLightningTimer.remove(false);
         this.fishLightningTimer = this.time.delayedCall(5000, () => {
@@ -691,7 +729,7 @@ export class GameScene extends Phaser.Scene {
           this.showHintBubble('Lightning roasted the fish! Frame the sizzling feast for the tribe!');
         });
       } else if (stage === 3) {
-        // Victory 2 (Feast): tribe celebrates around the roasted fish
+        // Cinematic Victory 2 (Feast): warm golden wash, tribe celebrates around roasted fish!
         if (this.fishLightningTimer) {
           this.fishLightningTimer.remove(false);
           this.fishLightningTimer = null;
@@ -700,26 +738,40 @@ export class GameScene extends Phaser.Scene {
           this.strikeLightning(fishBank.x, fishBank.y - 4);
           this.fishState = 'roasted';
         }
+        audioManager.setMood('victory');
+        this.showAtmosphereWash(0xffd76e, 0.18);
         this.agentAI.triggerFeastCelebration(fishBank);
+        this.spawnWarmSparkles(fishBank.x, fishBank.y - 12);
       }
     } else if (branchId === 'water_drought') {
       if (stage === 1) {
         this.agentAI.setDrinkerCount(2);
+        audioManager.playSplash();
       } else if (stage === 2) {
         this.agentAI.setDrinkerCount(4);
-        this.pondDryLevel = 0.35;
+        this.pondDryLevel = 0.45;
         this.redrawPondDryOverlay();
+        audioManager.playSplash();
       } else if (stage === 3) {
+        // Cinematic Bad Ending 3 (Drought): cracked mud, flopping fish, thirst bubbles & staggered faints!
+        audioManager.setMood('tense');
+        audioManager.playDisasterSting();
+        this.showAtmosphereWash(0xb58643, 0.2);
         this.agentAI.setDrinkerCount(8);
         this.pondDryLevel = 1;
+        this.floppingFishActive = true;
         this.redrawPondDryOverlay();
-        this.agentAI.triggerDroughtCollapse((n) => this.worldState.addDeaths(n));
+        this.agentAI.triggerDroughtCollapse((n, dx, dy) =>
+          this.recordDramaticDeath(n, dx, dy)
+        );
       }
     }
 
+    // Play full 3.8–4.2s animated cinematic sequence BEFORE fading in the Ending Card!
     if (ending) {
       if (this.endingDelayTimer) this.endingDelayTimer.remove(false);
-      this.endingDelayTimer = this.time.delayedCall(1900, () => {
+      const cinematicMs = ending.type === 'victory' ? 3800 : 4200;
+      this.endingDelayTimer = this.time.delayedCall(cinematicMs, () => {
         this.endingOverlay.show(
           this.episode.id,
           ending,
@@ -730,10 +782,61 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private recordDramaticDeath(count: number, x: number, y: number): void {
+    this.worldState.addDeaths(count);
+    audioManager.playImpact();
+    this.cameras.main.shake(170, 0.007);
+
+    // Impact burst ring
+    const burst = this.add.circle(x, y - 16, 8, 0xfff0d4, 0.92).setDepth(820);
+    this.tweens.add({
+      targets: burst,
+      scale: 2.8,
+      alpha: 0,
+      duration: 260,
+      ease: 'Quad.easeOut',
+      onComplete: () => burst.destroy(),
+    });
+
+    // Rising skull spirit icon + "+1 Death" floating crimson text
+    const floatText = this.add
+      .text(x, y - 34, '💀 +1 Death', {
+        fontFamily: 'Fredoka, Nunito, sans-serif',
+        fontSize: '12.5px',
+        fontStyle: '700',
+        color: '#d93829',
+        stroke: '#faf6ee',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(835);
+
+    this.tweens.add({
+      targets: floatText,
+      y: y - 78,
+      alpha: 0,
+      duration: 1150,
+      ease: 'Quad.easeOut',
+      onComplete: () => floatText.destroy(),
+    });
+  }
+
+  private showAtmosphereWash(color: number, targetAlpha: number): void {
+    this.atmosphereOverlay.setFillStyle(color, 1).setVisible(true).setAlpha(0);
+    this.tweens.killTweensOf(this.atmosphereOverlay);
+    this.tweens.add({
+      targets: this.atmosphereOverlay,
+      alpha: targetAlpha,
+      duration: 500,
+      ease: 'Quad.easeOut',
+    });
+  }
+
   private strikeLightning(targetX: number, targetY: number): void {
-    // Subtle camera shake + dramatic white flash
+    // Subtle camera shake + dramatic white flash + thunder crack
     this.cameras.main.shake(260, 0.009);
     this.flashScreen(0xfff9db, 0.65, 220);
+    audioManager.playThunder();
     hapticsManager.medium();
 
     const bolt = this.add.graphics().setDepth(820);
@@ -826,18 +929,22 @@ export class GameScene extends Phaser.Scene {
     x1: number,
     y1: number,
     color: number,
-    kind: 'spear' | 'stone',
+    kind: 'spear' | 'stone' | 'water',
     onArrive?: () => void
   ): void {
     const obj = this.add.graphics({ x: x0, y: y0 }).setDepth(790);
     if (kind === 'spear') {
-      obj.lineStyle(3, color, 1);
+      obj.lineStyle(3.2, color, 1);
       obj.beginPath();
-      obj.moveTo(-14, 0);
-      obj.lineTo(14, 0);
+      obj.moveTo(-15, 0);
+      obj.lineTo(15, 0);
       obj.strokePath();
       obj.fillStyle(0xd8d2c5, 1);
-      obj.fillTriangle(12, -4, 20, 0, 12, 4);
+      obj.fillTriangle(13, -4.5, 22, 0, 13, 4.5);
+    } else if (kind === 'water') {
+      obj.fillStyle(color, 0.92);
+      obj.fillCircle(0, 0, 6);
+      obj.fillCircle(-5, 2, 4);
     } else {
       obj.fillStyle(color, 1);
       obj.lineStyle(1.4, 0x2b1e14, 1);
@@ -926,7 +1033,15 @@ export class GameScene extends Phaser.Scene {
 
     // 2. Slow-burning fire & rising embers on fallen log (Branch 2 Stage 2 -> tree_burning)
     if (this.fireActiveOnLog) {
-      this.drawFlameCluster(g, fallenLog.cx - 4, fallenLog.cy - 10, t, 1.0);
+      this.drawFlameCluster(g, fallenLog.cx - 4, fallenLog.cy - 10, t, this.fireLogScale);
+    }
+
+    // Flopping fish in dried cracked mud during Drought climax!
+    if (this.floppingFishActive) {
+      const hop1 = Math.abs(Math.sin(t * 7)) * 8;
+      const hop2 = Math.abs(Math.sin(t * 6.2 + 1.5)) * 7;
+      this.drawFishProp(g, pond.cx - 24, pond.cy - hop1, 0x7ba8ba, false, t);
+      this.drawFishProp(g, pond.cx + 28, pond.cy + 12 - hop2, 0x7ba8ba, false, t);
     }
 
     // 3. Celebratory campfire in lower meadow (Victory 1: Warmth)
@@ -1139,9 +1254,13 @@ export class GameScene extends Phaser.Scene {
     this.worldTimeScale = 1;
     this.pondDryLevel = 0;
     this.fireActiveOnLog = false;
+    this.fireLogScale = 1.0;
     this.campfireActive = false;
     this.spearStuckInTree = false;
     this.fishState = 'none';
+    this.floppingFishActive = false;
+    this.atmosphereOverlay.setVisible(false).setAlpha(0);
+    audioManager.setMood('chill');
 
     if (this.fishLightningTimer) {
       this.fishLightningTimer.remove(false);
