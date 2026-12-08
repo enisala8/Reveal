@@ -119,8 +119,11 @@ export class DynamicHUD {
       });
     }
 
-    eventBus.on('hud:stats-changed', ({ painted, deaths }) => {
+    const unsubStats = eventBus.on('hud:stats-changed', ({ painted, deaths }) => {
       this.updateStats(painted, deaths);
+    });
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsubStats();
     });
   }
 

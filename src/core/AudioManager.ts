@@ -3,314 +3,417 @@ import { eventBus } from '../simulation/EventBus';
 
 export type MusicMood = 'chill' | 'tension' | 'victory';
 
-const TRACK_URLS: Record<MusicMood, string> = {
-  chill: './assets/audio/bgm_chill.mp3',
-  tension: './assets/audio/bgm_tension.mp3',
-  victory: './assets/audio/bgm_victory.mp3',
-};
-
-const TARGET_MUSIC_VOLUME = 0.36;
-const CROSSFADE_MS = 1500;
-
 /**
- * Real Royalty-Free (CC0) MP3 Music Player with 1.5s Crossfade + Crisp SFX:
- * - Zero robotic synth music: plays real acoustic/tribal MP3 tracks from public/assets/audio/
- * - Smooth 1.5s crossfades between `chill`, `tension`, and `victory`
- * - Unlocks cleanly on first pointer interaction (autoplay-safe)
- * - Directly controlled by Settings Drawer `Sound` and `Music` toggles.
+ * Web Audio API Prehistoric Audio Engine:
+ * - Warm chill kalimba/marimba pentatonic background loop + subtle brook/wind ambience
+ * - Dynamic mood shifts (chill -> tension during disasters, warm major chord on victory)
+ * - Full prehistoric SFX suite (slow-mo whoosh, charcoal scratch, rock etch, thunder,
+ *   fire crackle, water splash, spear impact/gasp, crowd cheer/murmur, UI taps)
+ * - Autoplay-compliant: starts cleanly on first user gesture and obeys Settings toggles live.
  */
 class AudioManagerService {
-  private tracks: Partial<Record<MusicMood, HTMLAudioElement>> = {};
-  private currentMood: MusicMood = 'chill';
-  private musicStarted = false;
-  private fadeIntervals = new Map<HTMLAudioElement, number>();
-
-  private sfxCtx: AudioContext | null = null;
+  private ctx: AudioContext | null = null;
+  private musicTimer: number | null = null;
+  private ambienceGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private mood: MusicMood = 'chill';
+  private noteStep = 0;
+  private unlocked = false;
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      const unlock = () => this.unlockAndStart();
-      window.addEventListener('pointerdown', unlock, { once: true, passive: true });
-      window.addEventListener('keydown', unlock, { once: true, passive: true });
-
-      eventBus.on('settings:changed', (settings) => {
-        this.applySettings(settings.music);
-      });
-    }
-  }
-
-  private getOrCreateTrack(mood: MusicMood): HTMLAudioElement | null {
-    if (typeof Audio === 'undefined') return null;
-    let el = this.tracks[mood];
-    if (!el) {
-      el = new Audio(TRACK_URLS[mood]);
-      el.loop = mood !== 'victory';
-      el.preload = 'auto';
-      el.volume = 0;
-      this.tracks[mood] = el;
-    }
-    return el;
-  }
-
-  unlockAndStart(): void {
-    if (this.musicStarted) return;
-    this.musicStarted = true;
-    if (saveSystem.getSettings().music) {
-      this.playMoodTrack(this.currentMood, 900);
-    }
-  }
-
-  applySettings(musicOn: boolean): void {
-    if (!musicOn) {
-      for (const el of Object.values(this.tracks)) {
-        if (el) this.fadeTrack(el, 0, 350, true);
+    eventBus.on('settings:changed', (settings) => {
+      if (settings.music && this.unlocked) {
+        this.startMusicLoop();
+      } else if (!settings.music) {
+        this.stopMusicLoop();
       }
-    } else if (this.musicStarted) {
-      this.playMoodTrack(this.currentMood, 650);
+    });
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  /**
+   * Called on first user pointer interaction to satisfy browser autoplay rules
+   * and gently fade in the chill prehistoric soundtrack if Music is ON.
+   */
+  unlockAndStart(): void {
+    this.unlocked = true;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (saveSystem.getSettings().music && this.musicTimer === null) {
+      this.startMusicLoop();
     }
   }
 
   setMood(nextMood: MusicMood): void {
-    if (this.currentMood === nextMood && this.musicStarted) return;
-    this.currentMood = nextMood;
-    if (!this.musicStarted || !saveSystem.getSettings().music) return;
-    this.playMoodTrack(nextMood, CROSSFADE_MS);
+    this.mood = nextMood;
+    if (nextMood === 'victory') {
+      this.playVictoryChord();
+    }
   }
 
-  private playMoodTrack(mood: MusicMood, fadeMs: number): void {
-    const target = this.getOrCreateTrack(mood);
-    if (!target) return;
+  private startMusicLoop(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !saveSystem.getSettings().music) return;
 
-    // Crossfade out other active tracks smoothly over 1.5s
-    for (const [key, el] of Object.entries(this.tracks)) {
-      if (el && key !== mood) {
-        this.fadeTrack(el, 0, fadeMs, true);
+    if (!this.musicGain) {
+      this.musicGain = ctx.createGain();
+      this.musicGain.gain.setValueAtTime(0.16, ctx.currentTime);
+      this.musicGain.connect(ctx.destination);
+    }
+
+    // Subtle soft brook/breeze filtered pink noise ambience
+    if (!this.ambienceGain) {
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      for (let i = 0; i < len; i += 1) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.95 * b2 + white * 0.048;
+        ch[i] = (b0 + b1 + b2) * 0.35;
       }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(520, ctx.currentTime);
+      filter.Q.setValueAtTime(0.7, ctx.currentTime);
+
+      this.ambienceGain = ctx.createGain();
+      this.ambienceGain.gain.setValueAtTime(0.035, ctx.currentTime);
+
+      src.connect(filter);
+      filter.connect(this.ambienceGain);
+      this.ambienceGain.connect(ctx.destination);
+      src.start();
+    } else {
+      this.ambienceGain.gain.setTargetAtTime(0.035, ctx.currentTime, 0.25);
     }
 
-    if (mood === 'victory') {
-      target.currentTime = 0;
-    }
+    if (this.musicTimer !== null) return;
 
-    void target
-      .play()
-      .then(() => {
-        this.fadeTrack(target, TARGET_MUSIC_VOLUME, fadeMs, false);
-      })
-      .catch(() => {
-        // Ignore autoplay restrictions before user gesture
-      });
+    // Gentle kalimba / marimba note scheduler
+    const tick = () => {
+      if (!saveSystem.getSettings().music || !this.ctx || !this.musicGain) return;
+      this.scheduleKalimbaNote();
+    };
+    tick();
+    this.musicTimer = window.setInterval(tick, 620);
   }
 
-  private fadeTrack(
-    el: HTMLAudioElement,
-    toVol: number,
-    durationMs: number,
-    pauseOnZero: boolean
-  ): void {
-    const existing = this.fadeIntervals.get(el);
-    if (existing !== undefined) {
-      window.clearInterval(existing);
+  private stopMusicLoop(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
     }
-
-    const fromVol = el.volume;
-    const steps = Math.max(1, Math.round(durationMs / 40));
-    let step = 0;
-
-    const timer = window.setInterval(() => {
-      step += 1;
-      const t = Math.min(1, step / steps);
-      el.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * t));
-      if (t >= 1) {
-        window.clearInterval(timer);
-        this.fadeIntervals.delete(el);
-        if (pauseOnZero && toVol <= 0.001) {
-          el.pause();
-        }
-      }
-    }, 40);
-
-    this.fadeIntervals.set(el, timer);
+    if (this.ambienceGain && this.ctx) {
+      this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.2);
+    }
   }
 
-  // --- Lightweight, realistic tactile SFX (controlled by Sound toggle) ---
-  private getSfxCtx(): AudioContext | null {
-    if (!saveSystem.getSettings().sound || typeof window === 'undefined') return null;
-    const Ctx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return null;
-    if (!this.sfxCtx) this.sfxCtx = new Ctx();
-    if (this.sfxCtx.state === 'suspended') {
-      void this.sfxCtx.resume().catch(() => {});
+  private scheduleKalimbaNote(): void {
+    if (!this.ctx || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+
+    // D major pentatonic for chill, D minor/phrygian pulse for tension
+    const chillScale = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25];
+    const tensionScale = [146.83, 155.56, 174.61, 220.0, 233.08, 293.66];
+    const pattern =
+      this.mood === 'tension'
+        ? [0, 3, 1, 0, 4, 2, 0, 1]
+        : [0, 2, 3, 5, 3, 4, 2, 6, 3, 1, 2, 0];
+
+    const scale = this.mood === 'tension' ? tensionScale : chillScale;
+    const idx = pattern[this.noteStep % pattern.length];
+    this.noteStep += 1;
+
+    // Leave gentle breathing rests in chill mode
+    if (this.mood === 'chill' && this.noteStep % 4 === 0 && Math.random() < 0.45) {
+      return;
     }
-    return this.sfxCtx;
+
+    const freq = scale[idx % scale.length];
+    const osc = this.ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = this.mood === 'tension' ? 'triangle' : 'sine';
+    overtone.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    overtone.frequency.setValueAtTime(freq * 2, now);
+
+    const overGain = this.ctx.createGain();
+    overGain.gain.setValueAtTime(0.18, now);
+    overGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    const peak = this.mood === 'tension' ? 0.34 : 0.24;
+    const decay = this.mood === 'tension' ? 0.42 : 0.95;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    overGain.connect(gain);
+    gain.connect(this.musicGain);
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + decay + 0.05);
+    overtone.stop(now + 0.2);
+  }
+
+  private playVictoryChord(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !saveSystem.getSettings().music) return;
+    const now = ctx.currentTime;
+    // Warm Dmaj9 ascending harp/kalimba chord
+    const notes = [293.66, 369.99, 440.0, 554.37, 659.25];
+    notes.forEach((f, i) => {
+      const t = now + i * 0.085;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 1.45);
+    });
+  }
+
+  private sfxCtx(): AudioContext | null {
+    if (!saveSystem.getSettings().sound) return null;
+    return this.ensureContext();
   }
 
   playTap(): void {
-    const ctx = this.getSfxCtx();
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(190, now + 0.045);
-    g.gain.setValueAtTime(0.08, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-    osc.connect(g).connect(ctx.destination);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.055);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.055);
+    osc.stop(now + 0.065);
   }
 
-  playSlowMoOpen(): void {
-    const ctx = this.getSfxCtx();
+  playSlowMoWhoosh(): void {
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
-    const g = ctx.createGain();
+    const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(380, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.18);
-    g.gain.setValueAtTime(0.05, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    osc.connect(g).connect(ctx.destination);
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.22);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.21);
+    osc.stop(now + 0.25);
   }
 
   playCaptureScratch(): void {
-    const ctx = this.getSfxCtx();
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 0.15);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i += 1) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.4));
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 1550;
-    f.Q.value = 1.6;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.15, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-    src.connect(f).connect(g).connect(ctx.destination);
-    src.start(now);
+    const bufferSize = Math.floor(ctx.sampleRate * 0.16);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1550, now);
+    filter.Q.setValueAtTime(1.6, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
   }
 
   playEtchPop(): void {
-    const ctx = this.getSfxCtx();
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(240, now);
-    osc.frequency.exponentialRampToValueAtTime(480, now + 0.1);
-    g.gain.setValueAtTime(0.1, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc.connect(g).connect(ctx.destination);
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(460, now + 0.11);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.15);
   }
 
-  playSplash(): void {
-    const ctx = this.getSfxCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 0.2);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i += 1) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.setValueAtTime(880, now);
-    f.frequency.exponentialRampToValueAtTime(340, now + 0.18);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.13, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    src.connect(f).connect(g).connect(ctx.destination);
-    src.start(now);
-  }
-
   playThunder(): void {
-    const ctx = this.getSfxCtx();
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 0.65);
+    const len = Math.floor(ctx.sampleRate * 0.75);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i += 1) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.36));
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(1200, now);
-    f.frequency.exponentialRampToValueAtTime(110, now + 0.6);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.28, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
-    src.connect(f).connect(g).connect(ctx.destination);
-    src.start(now);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, now);
+    lp.frequency.exponentialRampToValueAtTime(95, now + 0.7);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.74);
+
+    noise.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
   }
 
   playFireCrackle(): void {
-    const ctx = this.getSfxCtx();
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 0.14);
+    for (let k = 0; k < 4; k += 1) {
+      const t = now + k * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(600 + Math.random() * 900, t);
+      gain.gain.setValueAtTime(0.04, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.05);
+    }
+  }
+
+  playWaterSplash(): void {
+    const ctx = this.sfxCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.22);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
+    const data = buf.getChannelData(0);
     for (let i = 0; i < len; i += 1) {
-      d[i] = (Math.random() < 0.08 ? Math.random() * 2 - 1 : 0) * Math.exp(-i / (len * 0.55));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.4));
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    const f = ctx.createBiquadFilter();
-    f.type = 'highpass';
-    f.frequency.value = 1800;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.18, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    src.connect(f).connect(g).connect(ctx.destination);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(900, now);
+    bp.frequency.exponentialRampToValueAtTime(1900, now + 0.18);
+    bp.Q.setValueAtTime(2.2, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(ctx.destination);
     src.start(now);
   }
 
-  playImpact(): void {
-    const ctx = this.getSfxCtx();
+  playImpactAndGasp(): void {
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(170, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
-    g.gain.setValueAtTime(0.24, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    osc.connect(g).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.17);
+    // Heavy spear impact thud
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(145, now);
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    thudGain.gain.setValueAtTime(0.24, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    thud.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.19);
+
+    // Comic high gasp/scream pitch bend
+    const gasp = ctx.createOscillator();
+    const gaspGain = ctx.createGain();
+    gasp.type = 'triangle';
+    gasp.frequency.setValueAtTime(420, now + 0.06);
+    gasp.frequency.exponentialRampToValueAtTime(740, now + 0.17);
+    gasp.frequency.exponentialRampToValueAtTime(520, now + 0.28);
+    gaspGain.gain.setValueAtTime(0.09, now + 0.06);
+    gaspGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    gasp.connect(gaspGain);
+    gaspGain.connect(ctx.destination);
+    gasp.start(now + 0.06);
+    gasp.stop(now + 0.31);
   }
 
-  playCrowdReact(): void {
-    const ctx = this.getSfxCtx();
+  playCrowdReaction(cheer: boolean): void {
+    const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    [320, 410].forEach((freq, i) => {
+    const freqs = cheer ? [392, 493.88, 587.33] : [310, 275];
+    freqs.forEach((f, idx) => {
+      const t = now + idx * 0.07;
       const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.04);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.16, now + i * 0.04 + 0.1);
-      g.gain.setValueAtTime(0.045, now + i * 0.04);
-      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.12);
-      osc.connect(g).connect(ctx.destination);
-      osc.start(now + i * 0.04);
-      osc.stop(now + i * 0.04 + 0.13);
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.07, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.25);
     });
   }
 }

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import captionsData from '../data/captions.json';
 import type { AgentAI } from '../simulation/AgentAI';
 import type { WorldStateMachine } from '../simulation/WorldStateMachine';
 import { applyCharcoalSketchFilter } from './CharcoalFilter';
@@ -6,6 +7,7 @@ import { applyCharcoalSketchFilter } from './CharcoalFilter';
 export interface FrameCaptureResult {
   id: string;
   cardTextureKey: string;
+  wallTextureKey: string;
   dataUrl: string;
   caption: string;
   primaryTag: string;
@@ -13,59 +15,95 @@ export interface FrameCaptureResult {
   timestamp: number;
 }
 
-/**
- * STRICT "Entity-First" Capture Detection:
- * Reads ONLY the active NPCs and visible world props physically inside the green viewfinder frame.
- * Zero proximity guesswork — empty grass or empty water never advances any branch!
- */
-function detectEntitiesStrictlyInsideFrame(
+const captionCursor: Record<string, number> = {};
+
+const TAG_TO_ACTION_CAPTION: Record<string, string> = {
+  water_drinker: 'drinking',
+  shivering_wet: 'shivering',
+  spear_hunter: 'waving_spear',
+  spear_in_tree: 'waving_spear',
+  fallen_log: 'inspecting_log',
+  burning_log: 'inspecting_log',
+  log_observer: 'inspecting_log',
+  fish_thrower: 'skipping_stone',
+  pond_fish: 'skipping_stone',
+  chatting_pair: 'chatting',
+  cave_observer: 'admiring_wall',
+  cave_wall: 'admiring_wall',
+  wandering_villager: 'picking_fruit',
+};
+
+function pickFallbackCaption(tag: string): string {
+  const map = captionsData.byAction as Record<string, string[]>;
+  const actionKey = TAG_TO_ACTION_CAPTION[tag] ?? 'boring';
+  const pool = map[actionKey] ?? map.boring;
+  const idx = captionCursor[actionKey] ?? 0;
+  captionCursor[actionKey] = (idx + 1) % pool.length;
+  return pool[idx];
+}
+
+function detectCapturedTags(
   rect: Phaser.Geom.Rectangle,
   agentAI: AgentAI,
   worldState: WorldStateMachine
 ): string[] {
   const tags: string[] = [];
-  const { fallenLog, leftTree, fishBank, pond, hutSite } = worldState.episode.world;
+  const episode = worldState.episode;
+  const { caveWall, fallenLog, pond, leftTree, fishBank } = episode.world;
 
-  // 1. Check active NPCs physically inside the viewfinder rectangle (closest to center first)
-  const npcs = agentAI.getNpcsInRect(rect);
+  // 1. Active NPCs inside frame (sorted closest to center first)
+  const capturedNpcs = agentAI.getNpcsInRect(rect);
   const cx = rect.centerX;
   const cy = rect.centerY;
-  npcs.sort(
-    (a, b) =>
-      Math.hypot(a.x - cx, a.y - 18 - cy) - Math.hypot(b.x - cx, b.y - 18 - cy)
+  capturedNpcs.sort(
+    (a, b) => Math.hypot(a.x - cx, a.y - 18 - cy) - Math.hypot(b.x - cx, b.y - 18 - cy)
   );
-
-  for (const npc of npcs) {
-    const tag = npc.isInLoveChat ? 'tribe_love' : npc.role;
-    if (!tags.includes(tag)) {
-      tags.push(tag);
+  for (const npc of capturedNpcs) {
+    if (!tags.includes(npc.role)) {
+      tags.push(npc.role);
     }
   }
 
-  // 2. Check visible interactive props physically inside the viewfinder rectangle
-  if (rect.contains(fallenLog.cx, fallenLog.cy)) {
-    tags.push(worldState.flags.fire_active ? 'burning_log' : 'fallen_log');
+  // 2. Dynamic world landmarks & active branch props
+  const distLog = Math.hypot(rect.centerX - fallenLog.cx, rect.centerY - fallenLog.cy);
+  if (distLog < fallenLog.rx + 28) {
+    tags.push(worldState.flags.tree_burning ? 'burning_log' : 'fallen_log');
   }
 
-  if (worldState.flags.spear_in_tree && rect.contains(leftTree.x + 14, leftTree.y)) {
-    tags.push('spear_in_tree');
+  if (worldState.flags.spear_in_tree) {
+    const distTree = Math.hypot(rect.centerX - leftTree.x, rect.centerY - leftTree.y);
+    if (distTree < 76) {
+      tags.push('spear_in_tree');
+    }
   }
 
-  if (worldState.flags.fish_ready && rect.contains(fishBank.x, fishBank.y)) {
-    tags.push('fish_ready');
-  } else if (worldState.flags.fish_floating && rect.contains(pond.cx + 16, pond.cy)) {
-    tags.push('fish_floating');
+  if (worldState.flags.fish_roasted || worldState.flags.fish_on_bank) {
+    const distFish = Math.hypot(rect.centerX - fishBank.x, rect.centerY - fishBank.y);
+    if (distFish < 62) {
+      tags.push(worldState.flags.fish_roasted ? 'roasted_fish' : 'fish_bank');
+    }
   }
 
-  if (rect.contains(hutSite.x, hutSite.y)) {
-    tags.push('hut_prop');
+  const distPond = Math.hypot(
+    (rect.centerX - pond.cx) / pond.rx,
+    (rect.centerY - pond.cy) / pond.ry
+  );
+  if (distPond < 1.05) {
+    tags.push('pond_fish');
   }
 
-  // 3. If nothing active was framed, classify cleanly as empty_water or empty_grass
+  const wallRect = new Phaser.Geom.Rectangle(
+    caveWall.x,
+    caveWall.y,
+    caveWall.width,
+    caveWall.height
+  );
+  if (Phaser.Geom.Intersects.RectangleToRectangle(rect, wallRect)) {
+    tags.push('cave_wall');
+  }
+
   if (tags.length === 0) {
-    const nx = (rect.centerX - pond.cx) / pond.rx;
-    const ny = (rect.centerY - pond.cy) / pond.ry;
-    tags.push(nx * nx + ny * ny <= 1 ? 'empty_water' : 'empty_grass');
+    tags.push('boring');
   }
 
   return tags;
@@ -81,10 +119,10 @@ export function captureWorldFrame(
   setOverlayHidden: (hidden: boolean) => void
 ): Promise<FrameCaptureResult> {
   return new Promise((resolve) => {
-    const capturedTags = detectEntitiesStrictlyInsideFrame(frameRect, agentAI, worldState);
-    const primaryTag = capturedTags[0] ?? 'empty_grass';
-    const caption =
-      worldState.previewCaptionForTags(capturedTags) ?? 'A quiet moment in the valley.';
+    const capturedTags = detectCapturedTags(frameRect, agentAI, worldState);
+    const primaryTag = capturedTags[0] ?? 'boring';
+    const branchCaption = worldState.previewCaptionForTags(capturedTags);
+    const caption = branchCaption ?? pickFallbackCaption(primaryTag);
 
     const canvas = scene.game.canvas;
     const scaleX = canvas.width / scene.scale.width;
@@ -99,45 +137,50 @@ export function captureWorldFrame(
 
     scene.game.renderer.snapshotArea(sx, sy, sw, sh, (imageObj) => {
       setOverlayHidden(false);
-      const img = imageObj as HTMLImageElement;
 
+      const img = imageObj as HTMLImageElement;
       const finalize = () => {
-        const { cardDataUrl } = applyCharcoalSketchFilter(img, 240);
+        const { cardDataUrl, wallDataUrl } = applyCharcoalSketchFilter(img, 240);
         captureSeq += 1;
         const id = `sketch_${Date.now()}_${captureSeq}`;
         const cardTextureKey = `card_${id}`;
+        const wallTextureKey = `wall_${id}`;
 
-        const el = new Image();
-        el.onload = () => {
-          if (!scene.textures.exists(cardTextureKey)) {
-            scene.textures.addImage(cardTextureKey, el);
-          }
+        const loadTex = (key: string, dataUrl: string): Promise<void> =>
+          new Promise((res) => {
+            const el = new Image();
+            el.onload = () => {
+              if (!scene.textures.exists(key)) {
+                scene.textures.addImage(key, el);
+              }
+              res();
+            };
+            el.onerror = () => res();
+            el.src = dataUrl;
+          });
+
+        void Promise.all([
+          loadTex(cardTextureKey, cardDataUrl),
+          loadTex(wallTextureKey, wallDataUrl),
+        ]).then(() => {
           resolve({
             id,
             cardTextureKey,
+            wallTextureKey,
             dataUrl: cardDataUrl,
             caption,
             primaryTag,
             capturedTags,
             timestamp: Date.now(),
           });
-        };
-        el.onerror = () => {
-          resolve({
-            id,
-            cardTextureKey,
-            dataUrl: cardDataUrl,
-            caption,
-            primaryTag,
-            capturedTags,
-            timestamp: Date.now(),
-          });
-        };
-        el.src = cardDataUrl;
+        });
       };
 
-      if (img.complete && img.naturalWidth > 0) finalize();
-      else img.onload = finalize;
+      if (img.complete && img.naturalWidth > 0) {
+        finalize();
+      } else {
+        img.onload = finalize;
+      }
     });
   });
 }
