@@ -1,28 +1,55 @@
 import Phaser from 'phaser';
 
-const INK = 0x2b1e14;
+// Warm dark-brown map-harmonized contour (replaces harsh black #000000!)
+const INK = 0x3a2416;
 
 export type RigPose =
   | 'idle'
   | 'walk'
   | 'drink'
   | 'pick_fruit'
+  | 'spear_windup'
+  | 'build_hut'
   | 'shiver'
   | 'rest'
   | 'inspect'
   | 'chat'
+  | 'love'
   | 'panic'
   | 'celebrate'
   | 'collapsed';
 
-export interface CavemanAppearance {
+export type RigMood =
+  | 'neutral'
+  | 'happy'
+  | 'surprised'
+  | 'angry'
+  | 'scared'
+  | 'cold'
+  | 'love';
+
+export type FurPattern = 'spotted' | 'striped' | 'solid';
+
+export type HeldProp = 'none' | 'spear' | 'cup' | 'stick' | 'berry' | 'wood';
+
+/**
+ * Permanent Character Identity (CharacterDNA):
+ * Never changes when an NPC switches actions or states.
+ */
+export interface CharacterDNA {
   skin: number;
+  skinShadow: number;
   tunic: number;
-  spots: boolean;
+  tunicHighlight: number;
+  tunicShadow: number;
+  furPattern: FurPattern;
   hair: number;
+  hairHighlight: number;
   beard: boolean;
   longHair: boolean;
-  prop: 'none' | 'spear' | 'cup' | 'stick';
+  headband?: number;
+  scale?: number;
+  defaultProp: HeldProp;
 }
 
 function lerp(a: number, b: number, t: number): number {
@@ -30,9 +57,12 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * True 2D Articulated Caveman Character Rig inside a Phaser Container:
- * Independent pivoted legs, arms, torso, head, and props with smooth angle
- * interpolation (zero texture-swap flicker, genuine swinging limb animation).
+ * Richly Shaded 2.5D Articulated Caveman Rig:
+ * - Warm dark-brown contours (#3A2416) harmonizing with the hand-painted diorama
+ * - Multi-layer light & shadow shading on skin, fur tunics (spotted/striped/solid), and hair
+ * - Permanent CharacterDNA identity
+ * - Dynamic facial expressions (neutral, happy, surprised, angry, scared, cold, love)
+ * - Full articulated limb poses (walk, drink, pick_fruit, spear_windup, build_hut, chat, love, panic, celebrate)
  */
 export class CavemanRig {
   public readonly root: Phaser.GameObjects.Container;
@@ -44,14 +74,16 @@ export class CavemanRig {
   private frontArm: Phaser.GameObjects.Container;
   private torso: Phaser.GameObjects.Graphics;
   private head: Phaser.GameObjects.Container;
+  private faceGfx: Phaser.GameObjects.Graphics;
   private propGfx: Phaser.GameObjects.Graphics;
   private shiverDrops: Phaser.GameObjects.Graphics;
 
-  private appearance: CavemanAppearance;
-  private currentProp: 'none' | 'spear' | 'cup' | 'stick' | 'berry';
+  public readonly dna: CharacterDNA;
+  private currentProp: HeldProp;
+  private currentMood: RigMood = 'neutral';
   private facing = 1;
+  private rigScale: number;
 
-  // Smoothly interpolated limb state
   private blRot = 0;
   private flRot = 0;
   private baRot = 0;
@@ -60,31 +92,34 @@ export class CavemanRig {
   private bodyRot = 0;
   private headRot = 0;
 
-  constructor(scene: Phaser.Scene, appearance: CavemanAppearance) {
-    this.appearance = appearance;
-    this.currentProp = appearance.prop;
+  constructor(scene: Phaser.Scene, dna: CharacterDNA) {
+    this.dna = dna;
+    this.currentProp = dna.defaultProp;
+    this.rigScale = dna.scale ?? 1.0;
 
     this.root = scene.add.container(0, 0);
 
-    // Soft elliptical ground shadow
-    this.shadow = scene.add.ellipse(0, 1, 20, 7, 0x1d160e, 0.27);
+    // Soft warm ground shadow scaled to character size
+    this.shadow = scene.add.ellipse(0, 1, 22 * this.rigScale, 7.5 * this.rigScale, 0x261a10, 0.28);
 
     this.bodyGroup = scene.add.container(0, 0);
+    this.bodyGroup.setScale(this.rigScale, this.rigScale);
 
-    // Build limbs pivoted at hip/shoulder joints
     this.backLeg = this.buildLeg(scene, -2.5, -11, true);
     this.frontLeg = this.buildLeg(scene, 2.5, -11, false);
-    this.backArm = this.buildArm(scene, 4.5, -21, true);
+    this.backArm = this.buildArm(scene, 4.8, -21, true);
     this.torso = this.buildTorso(scene);
     this.head = this.buildHead(scene);
-    this.frontArm = this.buildArm(scene, -4.5, -21, false);
+    this.faceGfx = scene.add.graphics();
+    this.head.add(this.faceGfx);
+    this.redrawFace('neutral');
 
-    // Prop attached to frontArm hand
+    this.frontArm = this.buildArm(scene, -4.8, -21, false);
     this.propGfx = scene.add.graphics();
     this.frontArm.add(this.propGfx);
     this.redrawProp();
 
-    // Cold blue shimmer aura + water droplets for shiver pose
+    // Cold frost aura + water droplets for shiver pose
     this.shiverDrops = scene.add.graphics();
     this.shiverDrops.fillStyle(0x7cc8f5, 0.24);
     this.shiverDrops.fillEllipse(0, -14, 24, 30);
@@ -121,11 +156,17 @@ export class CavemanRig {
   ): Phaser.GameObjects.Container {
     const c = scene.add.container(x, y);
     const g = scene.add.graphics();
-    g.fillStyle(darker ? 0xd09669 : this.appearance.skin, 1);
-    g.lineStyle(1.5, INK, 1);
-    // Thigh + calf + small foot
+    const base = darker ? this.dna.skinShadow : this.dna.skin;
+    g.fillStyle(base, 1);
+    g.lineStyle(1.4, INK, 1);
     g.fillRoundedRect(-2.4, 0, 4.8, 10.5, 2.2);
     g.strokeRoundedRect(-2.4, 0, 4.8, 10.5, 2.2);
+    // Subtle sunlit highlight strip on front edge of leg
+    if (!darker) {
+      g.fillStyle(0xfff1dc, 0.22);
+      g.fillRoundedRect(-1.2, 1, 1.8, 7.5, 1);
+    }
+    g.fillStyle(base, 1);
     g.fillEllipse(1.2, 10.4, 6.2, 3.2);
     g.strokeEllipse(1.2, 10.4, 6.2, 3.2);
     c.add(g);
@@ -140,37 +181,76 @@ export class CavemanRig {
   ): Phaser.GameObjects.Container {
     const c = scene.add.container(x, y);
     const g = scene.add.graphics();
-    g.fillStyle(darker ? 0xd2996d : this.appearance.skin, 1);
-    g.lineStyle(1.4, INK, 1);
+    const base = darker ? this.dna.skinShadow : this.dna.skin;
+    g.fillStyle(base, 1);
+    g.lineStyle(1.35, INK, 1);
     g.fillRoundedRect(-2.1, -1, 4.2, 11.5, 2);
     g.strokeRoundedRect(-2.1, -1, 4.2, 11.5, 2);
+    if (!darker) {
+      g.fillStyle(0xfff1dc, 0.22);
+      g.fillRoundedRect(-1.1, 0, 1.5, 8.5, 1);
+    }
     c.add(g);
     return c;
   }
 
   private buildTorso(scene: Phaser.Scene): Phaser.GameObjects.Graphics {
     const g = scene.add.graphics();
-    g.fillStyle(this.appearance.tunic, 1);
-    g.lineStyle(1.6, INK, 1);
-    // Jagged prehistoric fur tunic
+
+    // Base tunic shape with jagged prehistoric fur hem
+    g.fillStyle(this.dna.tunic, 1);
+    g.lineStyle(1.5, INK, 1);
     g.beginPath();
-    g.moveTo(-6.2, -23);
-    g.lineTo(6.2, -23);
-    g.lineTo(7.8, -9);
-    g.lineTo(3.5, -11.5);
-    g.lineTo(0, -8.5);
-    g.lineTo(-3.5, -11.5);
-    g.lineTo(-7.8, -9);
+    g.moveTo(-6.4, -23.5);
+    g.lineTo(6.4, -23.5);
+    g.lineTo(8.0, -8.8);
+    g.lineTo(3.8, -11.4);
+    g.lineTo(0, -8.4);
+    g.lineTo(-3.8, -11.4);
+    g.lineTo(-8.0, -8.8);
     g.closePath();
     g.fillPath();
+
+    // Sunlit upper-left tunic highlight + lower-right soft shadow
+    g.fillStyle(this.dna.tunicHighlight, 0.42);
+    g.fillRoundedRect(-5.4, -22.2, 6.2, 9.5, 2.5);
+    g.fillStyle(this.dna.tunicShadow, 0.36);
+    g.fillRoundedRect(1.5, -18, 5.2, 8, 2);
+
+    // Distinct fur patterns based on permanent CharacterDNA
+    if (this.dna.furPattern === 'spotted') {
+      g.fillStyle(0x5c3418, 0.78);
+      g.fillCircle(-3.0, -18.5, 1.5);
+      g.fillCircle(2.6, -16.2, 1.6);
+      g.fillCircle(-1.2, -13.2, 1.4);
+      g.fillCircle(4.0, -12.4, 1.2);
+    } else if (this.dna.furPattern === 'striped') {
+      g.lineStyle(1.5, 0x5c3418, 0.68);
+      g.beginPath();
+      g.moveTo(-5.5, -19.5);
+      g.lineTo(4.5, -17.5);
+      g.moveTo(-5.8, -15.5);
+      g.lineTo(5.2, -13.8);
+      g.strokePath();
+    }
+
+    // Leather waist belt
+    g.fillStyle(0x6e4322, 1);
+    g.fillRect(-6.8, -14.2, 13.6, 2.2);
+
+    // Outer warm brown contour
+    g.lineStyle(1.5, INK, 1);
+    g.beginPath();
+    g.moveTo(-6.4, -23.5);
+    g.lineTo(6.4, -23.5);
+    g.lineTo(8.0, -8.8);
+    g.lineTo(3.8, -11.4);
+    g.lineTo(0, -8.4);
+    g.lineTo(-3.8, -11.4);
+    g.lineTo(-8.0, -8.8);
+    g.closePath();
     g.strokePath();
 
-    if (this.appearance.spots) {
-      g.fillStyle(0x663a19, 0.85);
-      g.fillCircle(-2.6, -18, 1.6);
-      g.fillCircle(2.8, -15.5, 1.5);
-      g.fillCircle(-1.2, -13, 1.4);
-    }
     return g;
   }
 
@@ -178,45 +258,124 @@ export class CavemanRig {
     const c = scene.add.container(0, -24);
     const g = scene.add.graphics();
 
-    // Wild hair silhouette
-    g.fillStyle(this.appearance.hair, 1);
-    g.lineStyle(1.6, INK, 1);
-    if (this.appearance.longHair) {
-      g.fillRoundedRect(-8.5, -11.5, 17, 16, 6);
-      g.strokeRoundedRect(-8.5, -11.5, 17, 16, 6);
+    // Wild hair base + sunlit crown highlight
+    g.fillStyle(this.dna.hair, 1);
+    g.lineStyle(1.5, INK, 1);
+    if (this.dna.longHair) {
+      g.fillRoundedRect(-8.8, -12, 17.6, 16.5, 6.2);
+      g.strokeRoundedRect(-8.8, -12, 17.6, 16.5, 6.2);
     } else {
-      g.fillCircle(-0.5, -5.5, 8.2);
-      g.strokeCircle(-0.5, -5.5, 8.2);
+      g.fillCircle(-0.6, -5.8, 8.4);
+      g.strokeCircle(-0.6, -5.8, 8.4);
+    }
+    g.fillStyle(this.dna.hairHighlight, 0.45);
+    g.fillEllipse(-2.2, -10.4, 8.4, 3.6);
+
+    // Optional decorative leather headband
+    if (this.dna.headband) {
+      g.fillStyle(this.dna.headband, 1);
+      g.fillRoundedRect(-7.5, -9.8, 15, 2.4, 1);
     }
 
-    // Face
-    g.fillStyle(this.appearance.skin, 1);
-    g.fillCircle(1.2, -4.5, 6.2);
-    g.strokeCircle(1.2, -4.5, 6.2);
+    // Face with warm cheek shadow
+    g.fillStyle(this.dna.skin, 1);
+    g.lineStyle(1.4, INK, 1);
+    g.fillCircle(1.2, -4.4, 6.3);
+    g.strokeCircle(1.2, -4.4, 6.3);
+    g.fillStyle(this.dna.skinShadow, 0.28);
+    g.fillEllipse(0.6, -0.5, 8, 3.2);
 
-    // Friendly beard
-    if (this.appearance.beard) {
-      g.fillStyle(this.appearance.hair, 1);
-      g.fillEllipse(1.6, -0.5, 9.5, 5.4);
+    // Beard (with warm highlight)
+    if (this.dna.beard) {
+      g.fillStyle(this.dna.hair, 1);
+      g.fillEllipse(1.6, -0.3, 9.6, 5.4);
       g.lineStyle(1.2, INK, 1);
-      g.strokeEllipse(1.6, -0.5, 9.5, 5.4);
+      g.strokeEllipse(1.6, -0.3, 9.6, 5.4);
     }
-
-    // Eyes & nose
-    g.fillStyle(0xffffff, 1);
-    g.fillCircle(3.6, -5.6, 1.7);
-    g.fillCircle(0.2, -5.6, 1.7);
-    g.fillStyle(INK, 1);
-    g.fillCircle(4.0, -5.6, 0.9);
-    g.fillCircle(0.6, -5.6, 0.9);
-    g.fillStyle(0xdc9368, 1);
-    g.fillCircle(2.4, -3.5, 1.4);
 
     c.add(g);
     return c;
   }
 
-  setProp(prop: 'none' | 'spear' | 'cup' | 'stick' | 'berry'): void {
+  setMood(mood: RigMood): void {
+    if (this.currentMood === mood) return;
+    this.currentMood = mood;
+    this.redrawFace(mood);
+  }
+
+  private redrawFace(mood: RigMood): void {
+    const g = this.faceGfx;
+    g.clear();
+
+    // Cheek blush or cold blue tint
+    if (mood === 'cold') {
+      g.fillStyle(0x7cc4f5, 0.45);
+      g.fillCircle(-1.6, -3.2, 2.0);
+      g.fillCircle(5.0, -3.2, 2.0);
+    } else if (mood === 'happy' || mood === 'love') {
+      g.fillStyle(0xe8836b, 0.42);
+      g.fillCircle(-1.6, -3.0, 1.9);
+      g.fillCircle(5.2, -3.0, 1.9);
+    }
+
+    // Eyes
+    const eyeR = mood === 'surprised' || mood === 'scared' ? 2.1 : 1.65;
+    g.fillStyle(0xfffcf5, 1);
+    g.fillCircle(3.8, -5.6, eyeR);
+    g.fillCircle(0.2, -5.6, eyeR);
+    g.fillStyle(INK, 1);
+    const pupilR = mood === 'scared' ? 0.7 : 0.95;
+    g.fillCircle(4.1, -5.6, pupilR);
+    g.fillCircle(0.5, -5.6, pupilR);
+
+    // Expressive eyebrows
+    g.lineStyle(1.3, INK, 1);
+    if (mood === 'angry') {
+      g.beginPath();
+      g.moveTo(-1.2, -8.3);
+      g.lineTo(1.5, -7.2);
+      g.moveTo(5.6, -8.3);
+      g.lineTo(2.8, -7.2);
+      g.strokePath();
+    } else if (mood === 'surprised' || mood === 'scared') {
+      g.beginPath();
+      g.moveTo(-1.0, -8.6);
+      g.lineTo(1.4, -8.8);
+      g.moveTo(2.8, -8.8);
+      g.lineTo(5.2, -8.6);
+      g.strokePath();
+    }
+
+    // Warm nose
+    g.fillStyle(0xdc9368, 1);
+    g.fillCircle(2.4, -3.6, 1.35);
+
+    // Dynamic mouth
+    g.lineStyle(1.2, INK, 1);
+    if (mood === 'happy' || mood === 'love') {
+      g.beginPath();
+      g.arc(2.1, -2.0, 2.1, 0.15, Math.PI - 0.15);
+      g.strokePath();
+    } else if (mood === 'surprised' || mood === 'scared') {
+      g.fillStyle(0x6b281c, 1);
+      g.fillCircle(2.1, -1.5, 1.5);
+    } else if (mood === 'angry') {
+      g.beginPath();
+      g.moveTo(0.4, -1.1);
+      g.lineTo(3.8, -1.5);
+      g.strokePath();
+    } else if (mood === 'cold') {
+      g.lineStyle(1.2, 0x3b5878, 1);
+      g.beginPath();
+      g.moveTo(0.3, -1.6);
+      g.lineTo(1.4, -1.0);
+      g.lineTo(2.5, -1.6);
+      g.lineTo(3.6, -1.0);
+      g.strokePath();
+    }
+  }
+
+  setProp(prop: HeldProp): void {
     if (this.currentProp === prop) return;
     this.currentProp = prop;
     this.redrawProp();
@@ -226,15 +385,15 @@ export class CavemanRig {
     const g = this.propGfx;
     g.clear();
     if (this.currentProp === 'spear') {
-      g.lineStyle(2.1, 0x6b4423, 1);
+      g.lineStyle(2.2, 0x734926, 1);
       g.beginPath();
-      g.moveTo(-4, 14);
-      g.lineTo(14, -12);
+      g.moveTo(-5, 14);
+      g.lineTo(15, -13);
       g.strokePath();
-      g.fillStyle(0xd8d2c5, 1);
+      g.fillStyle(0xdad4c7, 1);
       g.lineStyle(1.3, INK, 1);
-      g.fillTriangle(12, -14, 19, -18, 16, -9);
-      g.strokeTriangle(12, -14, 19, -18, 16, -9);
+      g.fillTriangle(13, -15, 20, -19, 17, -10);
+      g.strokeTriangle(13, -15, 20, -19, 17, -10);
     } else if (this.currentProp === 'cup') {
       g.fillStyle(0xb9dce6, 1);
       g.lineStyle(1.3, INK, 1);
@@ -251,17 +410,20 @@ export class CavemanRig {
       g.lineStyle(1.1, INK, 1);
       g.fillCircle(1, 11, 2.8);
       g.strokeCircle(1, 11, 2.8);
+    } else if (this.currentProp === 'wood') {
+      // Carried wooden timber log for hut construction!
+      g.fillStyle(0x8a5b32, 1);
+      g.lineStyle(1.3, INK, 1);
+      g.fillRoundedRect(-4, 6, 16, 5.2, 2);
+      g.strokeRoundedRect(-4, 6, 16, 5.2, 2);
     }
   }
 
   setFacing(dir: number): void {
     this.facing = dir >= 0 ? 1 : -1;
-    this.bodyGroup.setScale(this.facing, 1);
+    this.bodyGroup.setScale(this.facing * this.rigScale, this.rigScale);
   }
 
-  /**
-   * Smoothly animates all 2D joints for the current pose (60fps, zero flicker).
-   */
   updatePose(pose: RigPose, phase: number, dt: number): void {
     const smooth = Math.min(1, dt * 14);
     let tBL = 0;
@@ -304,6 +466,20 @@ export class CavemanRig {
       tFA = -2.55 - reach * 0.25;
       tBA = -2.2 + reach * 0.25;
       tHeadRot = -0.26;
+    } else if (pose === 'spear_windup') {
+      const wind = Math.sin(phase * 1.1);
+      tBodyRot = -0.22 + wind * 0.14;
+      tFA = -2.35 + wind * 0.4;
+      tBA = 0.45;
+      tFL = -0.25;
+      tBL = 0.3;
+    } else if (pose === 'build_hut') {
+      const hammer = Math.sin(phase * 1.6);
+      tBodyY = 1.5;
+      tBodyRot = 0.24;
+      tFA = -1.1 + hammer * 0.65;
+      tBA = -0.6 - hammer * 0.25;
+      tHeadRot = 0.12;
     } else if (pose === 'shiver') {
       const jit = Math.sin(phase * 3.2);
       tBodyY = 6;
@@ -328,13 +504,13 @@ export class CavemanRig {
       tFA = -0.6 + poke * 0.28;
       tBA = 0.25;
       tHeadRot = 0.2;
-    } else if (pose === 'chat') {
+    } else if (pose === 'chat' || pose === 'love') {
       const g1 = Math.sin(phase * 1.15);
       const g2 = Math.cos(phase * 1.15);
       tFA = -0.95 + g1 * 0.42;
       tBA = -0.55 + g2 * 0.35;
       tHeadRot = g1 * 0.09;
-      tBodyY = -Math.abs(g1) * 0.8;
+      tBodyY = -Math.abs(g1) * (pose === 'love' ? 1.6 : 0.8);
     } else if (pose === 'panic') {
       const s = Math.sin(phase * 1.9);
       const hop = Math.abs(s);
@@ -373,7 +549,7 @@ export class CavemanRig {
     this.frontArm.setRotation(this.faRot);
     this.bodyGroup.setPosition(
       pose === 'shiver' ? Math.sin(phase * 3.5) * 1.2 : 0,
-      this.bodyY
+      this.bodyY * this.rigScale
     );
     this.bodyGroup.setRotation(this.bodyRot);
     this.head.setRotation(this.headRot);

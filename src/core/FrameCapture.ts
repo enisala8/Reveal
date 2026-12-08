@@ -26,9 +26,11 @@ const ACTION_TO_BRANCH_TAG: Partial<Record<NpcActionType, string>> = {
   drinking: 'water_drinker',
   shivering: 'shivering_wet',
   waving_spear: 'spear_hunter',
+  carrying_wood: 'hut_builder',
   inspecting_log: 'log_observer',
   skipping_stone: 'fish_thrower',
   chatting: 'chatting_pair',
+  in_love: 'in_love',
   admiring_wall: 'cave_observer',
   picking_fruit: 'wandering_villager',
 };

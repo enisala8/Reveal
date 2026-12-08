@@ -3,31 +3,53 @@ import { eventBus } from '../simulation/EventBus';
 
 export type MusicMood = 'chill' | 'tension' | 'victory';
 
+const TRACK_URLS: Record<MusicMood, string> = {
+  chill: './assets/audio/bgm_chill.mp3',
+  tension: './assets/audio/bgm_tension.mp3',
+  victory: './assets/audio/bgm_victory.mp3',
+};
+
+const TARGET_VOLUME: Record<MusicMood, number> = {
+  chill: 0.38,
+  tension: 0.42,
+  victory: 0.45,
+};
+
 /**
- * Web Audio API Prehistoric Audio Engine:
- * - Warm chill kalimba/marimba pentatonic background loop + subtle brook/wind ambience
- * - Dynamic mood shifts (chill -> tension during disasters, warm major chord on victory)
- * - Full prehistoric SFX suite (slow-mo whoosh, charcoal scratch, rock etch, thunder,
- *   fire crackle, water splash, spear impact/gasp, crowd cheer/murmur, UI taps)
- * - Autoplay-compliant: starts cleanly on first user gesture and obeys Settings toggles live.
+ * Real Instrumental CC0 MP3 Crossfade Music Engine + Prehistoric SFX:
+ * - Streams real CC0 MP3 tracks from `public/assets/audio/` with smooth 1.2s crossfades
+ * - Zero robotic synthesizer music
+ * - Autoplay-compliant: unlocks cleanly on first user interaction
+ * - Live wired to Settings Drawer `Sound` and `Music` toggles.
  */
 class AudioManagerService {
   private ctx: AudioContext | null = null;
-  private musicTimer: number | null = null;
-  private ambienceGain: GainNode | null = null;
-  private musicGain: GainNode | null = null;
-  private mood: MusicMood = 'chill';
-  private noteStep = 0;
+  private tracks: Partial<Record<MusicMood, HTMLAudioElement>> = {};
+  private currentMood: MusicMood = 'chill';
+  private fadeIntervals: Partial<Record<MusicMood, number>> = {};
   private unlocked = false;
 
   constructor() {
     eventBus.on('settings:changed', (settings) => {
       if (settings.music && this.unlocked) {
-        this.startMusicLoop();
+        this.fadeToMood(this.currentMood);
       } else if (!settings.music) {
-        this.stopMusicLoop();
+        this.fadeOutAllMusic();
       }
     });
+  }
+
+  private getOrCreateTrack(mood: MusicMood): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    let el = this.tracks[mood];
+    if (!el) {
+      el = new Audio(TRACK_URLS[mood]);
+      el.loop = mood !== 'victory';
+      el.preload = 'auto';
+      el.volume = 0;
+      this.tracks[mood] = el;
+    }
+    return el;
   }
 
   private ensureContext(): AudioContext | null {
@@ -45,164 +67,80 @@ class AudioManagerService {
     return this.ctx;
   }
 
-  /**
-   * Called on first user pointer interaction to satisfy browser autoplay rules
-   * and gently fade in the chill prehistoric soundtrack if Music is ON.
-   */
   unlockAndStart(): void {
+    if (this.unlocked) return;
     this.unlocked = true;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    if (saveSystem.getSettings().music && this.musicTimer === null) {
-      this.startMusicLoop();
+    this.ensureContext();
+    if (saveSystem.getSettings().music) {
+      this.fadeToMood(this.currentMood);
     }
   }
 
   setMood(nextMood: MusicMood): void {
-    this.mood = nextMood;
-    if (nextMood === 'victory') {
-      this.playVictoryChord();
+    const changed = this.currentMood !== nextMood;
+    this.currentMood = nextMood;
+    if (!this.unlocked || !saveSystem.getSettings().music) return;
+    if (changed || nextMood === 'victory') {
+      this.fadeToMood(nextMood);
     }
   }
 
-  private startMusicLoop(): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !saveSystem.getSettings().music) return;
+  private fadeTrack(mood: MusicMood, targetVol: number, durationMs = 1100): void {
+    const el = this.getOrCreateTrack(mood);
+    if (!el) return;
 
-    if (!this.musicGain) {
-      this.musicGain = ctx.createGain();
-      this.musicGain.gain.setValueAtTime(0.16, ctx.currentTime);
-      this.musicGain.connect(ctx.destination);
+    const prevInt = this.fadeIntervals[mood];
+    if (prevInt !== undefined) {
+      window.clearInterval(prevInt);
+      delete this.fadeIntervals[mood];
     }
 
-    // Subtle soft brook/breeze filtered pink noise ambience
-    if (!this.ambienceGain) {
-      const len = ctx.sampleRate * 2;
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const ch = buf.getChannelData(0);
-      let b0 = 0;
-      let b1 = 0;
-      let b2 = 0;
-      for (let i = 0; i < len; i += 1) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + white * 0.029;
-        b1 = 0.985 * b1 + white * 0.032;
-        b2 = 0.95 * b2 + white * 0.048;
-        ch[i] = (b0 + b1 + b2) * 0.35;
+    if (targetVol > 0) {
+      if (mood === 'victory') {
+        el.currentTime = 0;
       }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(520, ctx.currentTime);
-      filter.Q.setValueAtTime(0.7, ctx.currentTime);
-
-      this.ambienceGain = ctx.createGain();
-      this.ambienceGain.gain.setValueAtTime(0.035, ctx.currentTime);
-
-      src.connect(filter);
-      filter.connect(this.ambienceGain);
-      this.ambienceGain.connect(ctx.destination);
-      src.start();
-    } else {
-      this.ambienceGain.gain.setTargetAtTime(0.035, ctx.currentTime, 0.25);
+      if (el.paused) {
+        void el.play().catch(() => {});
+      }
     }
 
-    if (this.musicTimer !== null) return;
+    const startVol = el.volume;
+    const steps = 22;
+    const stepMs = Math.max(20, Math.round(durationMs / steps));
+    let step = 0;
 
-    // Gentle kalimba / marimba note scheduler
-    const tick = () => {
-      if (!saveSystem.getSettings().music || !this.ctx || !this.musicGain) return;
-      this.scheduleKalimbaNote();
-    };
-    tick();
-    this.musicTimer = window.setInterval(tick, 620);
+    this.fadeIntervals[mood] = window.setInterval(() => {
+      step += 1;
+      const t = Math.min(1, step / steps);
+      el.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * t));
+      if (t >= 1) {
+        window.clearInterval(this.fadeIntervals[mood]);
+        delete this.fadeIntervals[mood];
+        if (targetVol <= 0.001) {
+          el.pause();
+        }
+      }
+    }, stepMs);
   }
 
-  private stopMusicLoop(): void {
-    if (this.musicTimer !== null) {
-      window.clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
-    if (this.ambienceGain && this.ctx) {
-      this.ambienceGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.2);
+  private fadeToMood(activeMood: MusicMood): void {
+    const moods: MusicMood[] = ['chill', 'tension', 'victory'];
+    for (const m of moods) {
+      if (m === activeMood) {
+        this.fadeTrack(m, TARGET_VOLUME[m], 1100);
+      } else if (this.tracks[m]) {
+        this.fadeTrack(m, 0, 900);
+      }
     }
   }
 
-  private scheduleKalimbaNote(): void {
-    if (!this.ctx || !this.musicGain) return;
-    const now = this.ctx.currentTime;
-
-    // D major pentatonic for chill, D minor/phrygian pulse for tension
-    const chillScale = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25];
-    const tensionScale = [146.83, 155.56, 174.61, 220.0, 233.08, 293.66];
-    const pattern =
-      this.mood === 'tension'
-        ? [0, 3, 1, 0, 4, 2, 0, 1]
-        : [0, 2, 3, 5, 3, 4, 2, 6, 3, 1, 2, 0];
-
-    const scale = this.mood === 'tension' ? tensionScale : chillScale;
-    const idx = pattern[this.noteStep % pattern.length];
-    this.noteStep += 1;
-
-    // Leave gentle breathing rests in chill mode
-    if (this.mood === 'chill' && this.noteStep % 4 === 0 && Math.random() < 0.45) {
-      return;
+  private fadeOutAllMusic(): void {
+    const moods: MusicMood[] = ['chill', 'tension', 'victory'];
+    for (const m of moods) {
+      if (this.tracks[m]) {
+        this.fadeTrack(m, 0, 450);
+      }
     }
-
-    const freq = scale[idx % scale.length];
-    const osc = this.ctx.createOscillator();
-    const overtone = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = this.mood === 'tension' ? 'triangle' : 'sine';
-    overtone.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
-    overtone.frequency.setValueAtTime(freq * 2, now);
-
-    const overGain = this.ctx.createGain();
-    overGain.gain.setValueAtTime(0.18, now);
-    overGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-
-    const peak = this.mood === 'tension' ? 0.34 : 0.24;
-    const decay = this.mood === 'tension' ? 0.42 : 0.95;
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.014);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + decay);
-
-    osc.connect(gain);
-    overtone.connect(overGain);
-    overGain.connect(gain);
-    gain.connect(this.musicGain);
-
-    osc.start(now);
-    overtone.start(now);
-    osc.stop(now + decay + 0.05);
-    overtone.stop(now + 0.2);
-  }
-
-  private playVictoryChord(): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !saveSystem.getSettings().music) return;
-    const now = ctx.currentTime;
-    // Warm Dmaj9 ascending harp/kalimba chord
-    const notes = [293.66, 369.99, 440.0, 554.37, 659.25];
-    notes.forEach((f, i) => {
-      const t = now + i * 0.085;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, t);
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 1.45);
-    });
   }
 
   private sfxCtx(): AudioContext | null {
@@ -369,7 +307,6 @@ class AudioManagerService {
     const ctx = this.sfxCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    // Heavy spear impact thud
     const thud = ctx.createOscillator();
     const thudGain = ctx.createGain();
     thud.type = 'sine';
@@ -382,7 +319,6 @@ class AudioManagerService {
     thud.start(now);
     thud.stop(now + 0.19);
 
-    // Comic high gasp/scream pitch bend
     const gasp = ctx.createOscillator();
     const gaspGain = ctx.createGain();
     gasp.type = 'triangle';

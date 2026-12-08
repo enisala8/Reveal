@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { BranchId, EpisodeConfig } from '../simulation/WorldStateMachine';
 import { THEME } from '../ui/theme';
-import { CavemanRig, type CavemanAppearance, type RigPose } from './CavemanRig';
+import { CavemanRig, type CharacterDNA, type RigMood, type RigPose } from './CavemanRig';
 import { EDGE_PORTALS, NavGrid, type GridPoint } from './NavGrid';
 
 export type NpcState =
@@ -22,9 +22,11 @@ export type NpcActionType =
   | 'shivering'
   | 'waving_spear'
   | 'picking_fruit'
+  | 'carrying_wood'
   | 'inspecting_log'
   | 'skipping_stone'
   | 'chatting'
+  | 'in_love'
   | 'admiring_wall'
   | 'resting'
   | 'walking'
@@ -46,7 +48,7 @@ export type MapZoneId =
   | 'lower_right_meadow'
   | 'bottom_path';
 
-export type PoiKind = 'drink' | 'pick_fruit' | 'shiver' | 'rest' | 'inspect' | 'spear' | 'fish' | 'observe';
+export type PoiKind = 'drink' | 'pick_fruit' | 'build_hut' | 'shiver' | 'rest' | 'inspect' | 'spear' | 'fish' | 'observe';
 
 interface WorldPOI {
   id: string;
@@ -84,13 +86,15 @@ const WORLD_POIS: WorldPOI[] = [
   // Zone 4: Lower-Left (Berry Trees & West Path)
   { id: 'tree_bl', zone: 'lower_left_trees', kind: 'pick_fruit', x: 64, y: 604, facing: -1, roleTag: 'wandering_villager', actionType: 'picking_fruit' },
   { id: 'spear_west', zone: 'lower_left_trees', kind: 'spear', x: 56, y: 536, facing: 1, roleTag: 'spear_hunter', actionType: 'waving_spear' },
-  // Zone 5: Lower-Right (Meadow, East Boulder & Fish Bank)
+  // Zone 5: Lower-Right (Meadow, East Boulder, Hut Site & Fish Bank)
   { id: 'rest_east', zone: 'lower_right_meadow', kind: 'rest', x: 322, y: 382, facing: -1, roleTag: 'wandering_villager', actionType: 'resting' },
   { id: 'fish_east', zone: 'lower_right_meadow', kind: 'fish', x: 332, y: 526, facing: -1, roleTag: 'fish_thrower', actionType: 'skipping_stone' },
+  { id: 'hut_site_1', zone: 'lower_right_meadow', kind: 'build_hut', x: 266, y: 636, facing: 1, roleTag: 'hut_builder', actionType: 'carrying_wood' },
   { id: 'tree_br', zone: 'lower_right_meadow', kind: 'pick_fruit', x: 330, y: 614, facing: 1, roleTag: 'wandering_villager', actionType: 'picking_fruit' },
-  // Zone 6: Bottom Path (Open Lower Clearing)
+  // Zone 6: Bottom Path (Open Lower Clearing & Hut Site)
   { id: 'meadow_inspect', zone: 'bottom_path', kind: 'inspect', x: 174, y: 646, facing: 1, roleTag: 'wandering_villager', actionType: 'inspecting_log' },
-  { id: 'bottom_stroll', zone: 'bottom_path', kind: 'rest', x: 248, y: 678, facing: -1, roleTag: 'wandering_villager', actionType: 'resting' },
+  { id: 'hut_site_2', zone: 'bottom_path', kind: 'build_hut', x: 256, y: 664, facing: 1, roleTag: 'hut_builder', actionType: 'carrying_wood' },
+  { id: 'bottom_stroll', zone: 'bottom_path', kind: 'rest', x: 214, y: 688, facing: -1, roleTag: 'wandering_villager', actionType: 'resting' },
 ];
 
 // 8 walkable shoreline slots (ONLY used during Branch 5 Water/Drought escalation!)
@@ -107,13 +111,36 @@ const POND_DRINK_SLOTS: Array<{ x: number; y: number; facing: number }> = [
 
 const CHAT_SYMBOLS = ['•••', '?', '~', '!'];
 
-const APPEARANCE_PRESETS: Record<string, CavemanAppearance> = {
-  char_drink: { skin: 0xedb68a, tunic: 0xc97b38, spots: false, hair: 0x54341e, beard: true, longHair: false, prop: 'cup' },
-  char_shiver: { skin: 0xe4c7b7, tunic: 0x8f6b47, spots: false, hair: 0x2a2a2e, beard: false, longHair: false, prop: 'none' },
-  char_spear: { skin: 0xe3a87b, tunic: 0xe1a243, spots: true, hair: 0x4e2f1b, beard: true, longHair: false, prop: 'spear' },
-  char_woman: { skin: 0xf0bc92, tunic: 0xc25840, spots: false, hair: 0x62391f, beard: false, longHair: true, prop: 'none' },
-  char_walk: { skin: 0xe8af82, tunic: 0x4b8d96, spots: false, hair: 0x4f301c, beard: true, longHair: false, prop: 'stick' },
-  char_idle: { skin: 0xedb68a, tunic: 0xe3a648, spots: true, hair: 0x5b3720, beard: true, longHair: false, prop: 'none' },
+const DNA_PRESETS: Record<string, CharacterDNA> = {
+  char_drink: {
+    skin: 0xedb68a, skinShadow: 0xd09468, tunic: 0xc97b38, tunicHighlight: 0xe8a45c, tunicShadow: 0x94531f,
+    furPattern: 'striped', hair: 0x54341e, hairHighlight: 0x7a4e2f, beard: true, longHair: false, defaultProp: 'cup',
+  },
+  char_shiver: {
+    skin: 0xe4c7b7, skinShadow: 0xc4a495, tunic: 0x8f6b47, tunicHighlight: 0xb08b64, tunicShadow: 0x66492d,
+    furPattern: 'solid', hair: 0x2c2b30, hairHighlight: 0x4b4a52, beard: false, longHair: false, defaultProp: 'none',
+  },
+  char_spear: {
+    skin: 0xe3a87b, skinShadow: 0xc3885b, tunic: 0xe1a243, tunicHighlight: 0xf7c56a, tunicShadow: 0xa87122,
+    furPattern: 'spotted', hair: 0x4e2f1b, hairHighlight: 0x73492c, beard: true, longHair: false, headband: 0xa63a2c, defaultProp: 'spear',
+  },
+  char_woman: {
+    skin: 0xf0bc92, skinShadow: 0xd39c72, tunic: 0xc25840, tunicHighlight: 0xe27d64, tunicShadow: 0x8f3a27,
+    furPattern: 'solid', hair: 0x62391f, hairHighlight: 0x8a5634, beard: false, longHair: true, headband: 0xd9a84e, defaultProp: 'none',
+  },
+  char_walk: {
+    skin: 0xe8af82, skinShadow: 0xc88f64, tunic: 0x4b8d96, tunicHighlight: 0x71b3bc, tunicShadow: 0x31646b,
+    furPattern: 'striped', hair: 0x4f301c, hairHighlight: 0x764c30, beard: true, longHair: false, defaultProp: 'stick',
+  },
+  char_idle: {
+    skin: 0xedb68a, skinShadow: 0xd09468, tunic: 0xe3a648, tunicHighlight: 0xf9c86f, tunicShadow: 0xad7624,
+    furPattern: 'spotted', hair: 0x5b3720, hairHighlight: 0x825335, beard: true, longHair: false, defaultProp: 'none',
+  },
+};
+
+const BABY_DNA: CharacterDNA = {
+  skin: 0xf3c39b, skinShadow: 0xd6a37c, tunic: 0x6ea34d, tunicHighlight: 0x94c96f, tunicShadow: 0x4b7532,
+  furPattern: 'spotted', hair: 0x5c3820, hairHighlight: 0x845638, beard: false, longHair: false, scale: 0.66, defaultProp: 'none',
 };
 
 export interface CavemanNPC {
@@ -175,8 +202,8 @@ export class AgentAI {
   private createRoster(): void {
     for (let idx = 0; idx < this.episode.npcs.length; idx += 1) {
       const def = this.episode.npcs[idx];
-      const appearance = APPEARANCE_PRESETS[def.sprite] ?? APPEARANCE_PRESETS.char_idle;
-      const rig = new CavemanRig(this.scene, appearance);
+      const dna = DNA_PRESETS[def.sprite] ?? DNA_PRESETS.char_idle;
+      const rig = new CavemanRig(this.scene, dna);
 
       const container = rig.root;
       const baseHeight = 38;
@@ -446,9 +473,76 @@ export class AgentAI {
       npc.rig.setFacing(npc.facing);
       if (npc.activePoi.kind === 'drink') npc.rig.setProp('cup');
       else if (npc.activePoi.kind === 'pick_fruit') npc.rig.setProp('berry');
+      else if (npc.activePoi.kind === 'build_hut') npc.rig.setProp('wood');
       else if (npc.activePoi.kind === 'spear') npc.rig.setProp('spear');
       else if (npc.activePoi.kind === 'inspect') npc.rig.setProp('stick');
       else npc.rig.setProp('none');
+    }
+  }
+
+  /**
+   * Spawns an adorable miniature tribal baby villager when love goes viral!
+   */
+  spawnBabyVillager(x: number, y: number): void {
+    if (this.npcs.some((n) => n.id.startsWith('baby_'))) return;
+    const rig = new CavemanRig(this.scene, BABY_DNA);
+    const safe = this.navGrid.findNearestWalkable(x, y);
+    const container = rig.root;
+    container.setPosition(safe.x, safe.y).setDepth(Math.round(safe.y));
+
+    const reactBubble = this.scene.add.container(0, -32);
+    const bubbleBg = this.scene.add.graphics();
+    bubbleBg.fillStyle(THEME.bgCard, 0.96);
+    bubbleBg.lineStyle(1.1, THEME.border, 1);
+    bubbleBg.fillRoundedRect(-10, -8, 20, 14, 6);
+    bubbleBg.strokeRoundedRect(-10, -8, 20, 14, 6);
+    const reactText = this.scene.add
+      .text(0, -1, '❤️', { fontFamily: 'Nunito, sans-serif', fontSize: '9px' })
+      .setOrigin(0.5);
+    reactBubble.add([bubbleBg, reactText]);
+    container.add(reactBubble);
+
+    const baby: CavemanNPC = {
+      id: `baby_${Date.now()}`,
+      name: 'Bambam',
+      role: 'wandering_villager',
+      defaultRole: 'wandering_villager',
+      currentAction: 'walking',
+      x: safe.x,
+      y: safe.y,
+      state: 'WANDER',
+      activePoi: null,
+      baseHeight: 26,
+      walkSpeed: 38,
+      facing: 1,
+      spawnInitial: false,
+      spawned: true,
+      cyclesDone: 0,
+      stateTimer: 0,
+      stateLockTimer: 2.5,
+      stuckTimer: 0,
+      lastCheckX: safe.x,
+      lastCheckY: safe.y,
+      chatCooldown: 12,
+      glanceTimer: 1.5,
+      path: this.navGrid.findPath(safe.x, safe.y, 195, 620),
+      pathIndex: 0,
+      exitPortalIndex: 0,
+      animPhase: 0,
+      reactTimer: 3.0,
+      rig,
+      container,
+      reactBubble,
+      reactText,
+    };
+    rig.setMood('happy');
+    this.npcs.push(baby);
+    // Spread love hearts across nearby villagers!
+    for (const other of this.npcs) {
+      if (other.spawned && other.id !== baby.id && Math.random() < 0.45) {
+        this.showBubble(other, '❤️', 2.4);
+        other.rig.setMood('love');
+      }
     }
   }
 
@@ -654,11 +748,12 @@ export class AgentAI {
 
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
         if (dist < 38 && dist > 16 && Math.random() < 0.05) {
-          const dur = 2.5 + Math.random() * 1.0;
+          const isRomance = Math.random() < 0.34;
+          const dur = 2.6 + Math.random() * 1.2;
           a.state = 'CHAT';
           b.state = 'CHAT';
-          a.currentAction = 'chatting';
-          b.currentAction = 'chatting';
+          a.currentAction = isRomance ? 'in_love' : 'chatting';
+          b.currentAction = isRomance ? 'in_love' : 'chatting';
           a.stateTimer = dur;
           b.stateTimer = dur;
           a.stateLockTimer = 2.5;
@@ -672,8 +767,8 @@ export class AgentAI {
           a.rig.setFacing(a.facing);
           b.rig.setFacing(b.facing);
 
-          this.showBubble(a, CHAT_SYMBOLS[Math.floor(Math.random() * CHAT_SYMBOLS.length)], dur);
-          this.showBubble(b, CHAT_SYMBOLS[Math.floor(Math.random() * CHAT_SYMBOLS.length)], dur);
+          this.showBubble(a, isRomance ? '❤️' : CHAT_SYMBOLS[Math.floor(Math.random() * CHAT_SYMBOLS.length)], dur);
+          this.showBubble(b, isRomance ? '❤️' : CHAT_SYMBOLS[Math.floor(Math.random() * CHAT_SYMBOLS.length)], dur);
           break;
         }
       }
@@ -838,6 +933,8 @@ export class AgentAI {
         const kind = npc.activePoi?.kind ?? 'observe';
         if (kind === 'drink') pose = 'drink';
         else if (kind === 'pick_fruit') pose = 'pick_fruit';
+        else if (kind === 'build_hut') pose = 'build_hut';
+        else if (kind === 'spear') pose = 'spear_windup';
         else if (kind === 'shiver') pose = 'shiver';
         else if (kind === 'rest') pose = 'rest';
         else if (kind === 'inspect') pose = 'inspect';
@@ -856,13 +953,22 @@ export class AgentAI {
           }
         }
       } else if (npc.state === 'CHAT') {
-        pose = 'chat';
-        npc.currentAction = 'chatting';
+        pose = npc.currentAction === 'in_love' ? 'love' : 'chat';
         npc.stateTimer -= dtSeconds;
         if (npc.stateTimer <= 0 && npc.stateLockTimer <= 0) {
           this.startWanderToPoi(npc);
         }
       }
+
+      // Dynamic facial mood matching live pose & action!
+      let mood: RigMood = 'neutral';
+      if (pose === 'shiver') mood = 'cold';
+      else if (pose === 'panic') mood = 'scared';
+      else if (pose === 'spear_windup') mood = 'angry';
+      else if (pose === 'love') mood = 'love';
+      else if (pose === 'celebrate' || pose === 'pick_fruit' || pose === 'build_hut' || npc.id.startsWith('baby_')) mood = 'happy';
+      else if (npc.state === 'WALL_REACT') mood = 'surprised';
+      npc.rig.setMood(mood);
 
       // 1-second anti-stuck recovery for any moving villager
       if (npc.state === 'WANDER' || npc.state === 'PANIC') {

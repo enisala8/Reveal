@@ -48,6 +48,10 @@ export class GameScene extends Phaser.Scene {
   private spearStuckInTree = false;
   private fishState: 'none' | 'floating' | 'bank' | 'roasted' = 'none';
   private droughtFlopActive = false;
+  private pondFishSprite!: Phaser.GameObjects.Image;
+  private roastedFishSprite!: Phaser.GameObjects.Image;
+  private hutSprite!: Phaser.GameObjects.Image;
+  private hutProgress = 0;
   private cinematicWash!: Phaser.GameObjects.Rectangle;
   private isCinematicPlaying = false;
 
@@ -98,11 +102,31 @@ export class GameScene extends Phaser.Scene {
     // 3. Cave Wall Etchings Container (upper-right sandstone alcove)
     this.caveWallEtchings = this.add.container(0, 0).setDepth(30);
 
-    // 4. World Branch Props (Berries, Spear in tree, fish, fire flames, campfire, steam)
+    // 4. World Branch Props (Berries, Spear in tree, hand-painted fish & hut sprites, fire, steam)
     this.worldPropsGfx = this.add.graphics().setDepth(520);
     this.wildlifeGfx = this.add.graphics().setDepth(770);
     this.fxLayer = this.add.container(0, 0).setDepth(780);
     this.drawTreeBerries();
+
+    this.pondFishSprite = this.add
+      .image(210, 468, 'pond_fish')
+      .setDisplaySize(30, 22)
+      .setDepth(470)
+      .setVisible(false);
+
+    this.roastedFishSprite = this.add
+      .image(274, 516, 'roasted_fish')
+      .setDisplaySize(32, 26)
+      .setDepth(518)
+      .setVisible(false);
+
+    this.hutSprite = this.add
+      .image(296, 650, 'hut_prop')
+      .setOrigin(0.5, 1)
+      .setDisplaySize(54, 48)
+      .setDepth(648)
+      .setAlpha(0.75)
+      .setScale(0.32);
 
     // 5. Caveman Tribe (starts with 1 drinker; spawns remaining 10 on first capture or after 4s)
     this.agentAI = new AgentAI(this, this.episode);
@@ -630,6 +654,14 @@ export class GameScene extends Phaser.Scene {
           transition.newStage,
           transition.triggeredEnding
         );
+      } else if (landed.capturedTags.includes('in_love')) {
+        // Side Event: Love goes viral & adorable tiny baby villager is born!
+        audioManager.playCrowdReaction(true);
+        this.agentAI.spawnBabyVillager(195, 600);
+        this.showHintBubble('Love is in the air! A tiny new tribe member joined the clearing!');
+      } else if (landed.capturedTags.includes('hut_builder')) {
+        // Side Event: Framing hut builders speeds up shelter construction!
+        this.advanceHutConstruction();
       }
     });
   }
@@ -1093,15 +1125,28 @@ export class GameScene extends Phaser.Scene {
       this.drawFlameCluster(g, campfire.x, campfire.y - 6, t + 1.2, 1.15);
     }
 
-    // 4. Fish props (Branch 4: floating -> on bank -> golden roasted with rising steam!)
+    // 4. Hand-painted Fish Sprites (pond_fish.png & roasted_fish.png with rising steam!)
     if (this.fishState === 'floating') {
-      const fx = pond.cx + 16;
-      const fy = pond.cy + Math.sin(t * 3) * 2;
-      this.drawFishProp(g, fx, fy, 0x8eb8c9, false, t);
+      this.pondFishSprite
+        .setVisible(true)
+        .setPosition(pond.cx + 16, pond.cy + Math.sin(t * 3) * 2.5);
+      this.roastedFishSprite.setVisible(false);
     } else if (this.fishState === 'bank') {
-      this.drawFishProp(g, fishBank.x, fishBank.y, 0x8eb8c9, false, t);
+      this.pondFishSprite.setVisible(true).setPosition(fishBank.x, fishBank.y);
+      this.roastedFishSprite.setVisible(false);
     } else if (this.fishState === 'roasted') {
-      this.drawFishProp(g, fishBank.x, fishBank.y, 0xd88836, true, t);
+      this.pondFishSprite.setVisible(false);
+      this.roastedFishSprite.setVisible(true).setPosition(fishBank.x, fishBank.y);
+      for (let i = 0; i < 3; i += 1) {
+        const prog = (t * 0.7 + i * 0.33) % 1;
+        const sx = fishBank.x - 6 + i * 6 + Math.sin(t * 4 + i) * 3;
+        const sy = fishBank.y - 12 - prog * 26;
+        g.fillStyle(0xffffff, (1 - prog) * 0.72);
+        g.fillCircle(sx, sy, 3.2 + prog * 2.8);
+      }
+    } else {
+      this.pondFishSprite.setVisible(false);
+      this.roastedFishSprite.setVisible(false);
     }
   }
 
@@ -1286,6 +1331,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private advanceHutConstruction(): void {
+    this.hutProgress = Math.min(3, this.hutProgress + 1);
+    const targetScale = this.hutProgress === 1 ? 0.56 : this.hutProgress === 2 ? 0.8 : 1.0;
+    this.spawnDustBurst(296, 646);
+    this.tweens.add({
+      targets: this.hutSprite,
+      scale: targetScale,
+      alpha: 1,
+      duration: 420,
+      ease: 'Back.easeOut',
+    });
+  }
+
   private resetEpisode(): void {
     this.isCapturingDrag = false;
     this.isProcessingCapture = false;
@@ -1298,6 +1356,10 @@ export class GameScene extends Phaser.Scene {
     this.spearStuckInTree = false;
     this.fishState = 'none';
     this.droughtFlopActive = false;
+    this.hutProgress = 0;
+    this.pondFishSprite.setVisible(false);
+    this.roastedFishSprite.setVisible(false);
+    this.hutSprite.setScale(0.32).setAlpha(0.75);
     this.isCinematicPlaying = false;
     this.cinematicWash.setVisible(false).setAlpha(0);
     audioManager.setMood('chill');
