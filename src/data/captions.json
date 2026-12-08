@@ -12,7 +12,7 @@
     ],
     "waving_spear": [
       "Pointy stick technology is really disrupting the valley.",
-      "Are we sure giving everyone sharp ideas is safe?",
+      "Look at me, I found a sharp stick! Instant cave-wall celebrity.",
       "Sharp stick, sharper ambition. What could go wrong?"
     ],
     "picking_fruit": [
@@ -20,15 +20,25 @@
       "Local gatherer discovers the joy of snacking on the job.",
       "Farm-to-cave dining is really taking off this season."
     ],
+    "berry_thief": [
+      "Breaking news: prehistoric berry heist shocks the valley!",
+      "Grand Theft Berry, 10,000 BC edition.",
+      "He stole a single berry and now it's front-page rock news."
+    ],
     "carrying_wood": [
+      "Prehistoric real estate boom: 1-room thatch studio, zero rent.",
       "Prehistoric DIY: hauling firewood with zero building permits.",
-      "Heavy lifting before gyms were even invented.",
-      "Somebody is stocking up for a very cozy night."
+      "Heavy lifting before gyms were even invented."
     ],
     "chatting": [
       "Cave gossip travels faster than fire.",
       "\"Did you see what's on the wall today?\"",
       "Prehistoric podcasting: two people, zero microphones."
+    ],
+    "in_love": [
+      "Stone Age romance! Swipe right on the cave wall.",
+      "Love is blooming in the valley—and now everyone's watching.",
+      "Heart eyes before emojis were even carved in stone."
     ],
     "skipping_stone": [
       "Three skips! Ancient Olympic committee takes notes.",
@@ -40,15 +50,31 @@
       "Groundbreaking research happening right in the moss.",
       "A dry fallen log... or the future of civilization?"
     ],
-    "admiring_wall": [
-      "Local critic reviews the latest cave wall drop.",
+    "art_critic": [
+      "Local critic reviews the cave wall: 'Derivative. Needs more mammoth.'",
       "\"I liked their earlier rock drawings better.\"",
-      "The tribe awaits its daily stone-age broadcast."
+      "Art criticism is officially older than the wheel."
+    ],
+    "admiring_wall": [
+      "The tribe awaits its daily stone-age broadcast.",
+      "Everyone's glued to the cave wall again.",
+      "Zero Wi-Fi, 100% screen time."
+    ],
+    "cave_wall_meta": [
+      "A painting of a painting? How wonderfully meta.",
+      "Rock-ception: broadcasting the broadcast itself.",
+      "The ancient algorithm loves self-referential content."
+    ],
+    "night_cold": [
+      "Freezing in the dark—if only someone invented central heating.",
+      "Pitch black and chilly. The tribe really misses the sun.",
+      "Nighttime in 10,000 BC: 0 stars, literally too cold to sleep."
     ],
     "boring": [
-      "Boring! Nobody cares about normal people.",
-      "Boring! Just empty grass and ordinary strolling.",
-      "Boring! Nobody cares unless something actually happens."
+      "Boring! Nobody cares about empty grass.",
+      "Scenic puddle. Truly riveting journalism.",
+      "Boring! Nobody cares unless something actually happens.",
+      "Minimalist landscape art—the tribe seems mildly confused."
     ]
   }
 }

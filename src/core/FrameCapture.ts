@@ -25,14 +25,17 @@ const captionCursor: Record<string, number> = {};
 const ACTION_TO_BRANCH_TAG: Partial<Record<NpcActionType, string>> = {
   drinking: 'water_drinker',
   shivering: 'shivering_wet',
+  night_cold: 'shivering_wet',
   waving_spear: 'spear_hunter',
   carrying_wood: 'hut_builder',
   inspecting_log: 'log_observer',
   skipping_stone: 'fish_thrower',
   chatting: 'chatting_pair',
   in_love: 'in_love',
+  art_critic: 'cave_observer',
   admiring_wall: 'cave_observer',
   picking_fruit: 'wandering_villager',
+  berry_thief: 'wandering_villager',
 };
 
 function pickCaptionForAction(actionKey: string): string {
@@ -77,8 +80,15 @@ function detectFramedEntities(
     }
   }
 
-  // 2. Check ONLY visibly spawned active world props via strict RectangleToRectangle
-  const { fallenLog, leftTree, fishBank, pond } = worldState.episode.world;
+  // 2. Check ONLY visibly spawned active world props + painted cave wall (meta!) via strict RectangleToRectangle
+  const { fallenLog, leftTree, fishBank, pond, caveWall } = worldState.episode.world;
+
+  if (worldState.painted > 0 && primaryAction === 'boring') {
+    const wallRect = new Phaser.Geom.Rectangle(caveWall.x, caveWall.y, caveWall.width, caveWall.height);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, wallRect)) {
+      primaryAction = 'cave_wall_meta';
+    }
+  }
 
   if (worldState.flags.tree_burning) {
     const fireRect = new Phaser.Geom.Rectangle(fallenLog.cx - 24, fallenLog.cy - 36, 48, 44);
@@ -112,7 +122,7 @@ function detectFramedEntities(
 
   const isInteresting = capturedTags.length > 0;
   return {
-    primaryAction: isInteresting ? primaryAction : 'boring',
+    primaryAction,
     capturedTags,
     isInteresting,
   };

@@ -22,12 +22,15 @@ export type NpcActionType =
   | 'shivering'
   | 'waving_spear'
   | 'picking_fruit'
+  | 'berry_thief'
   | 'carrying_wood'
   | 'inspecting_log'
   | 'skipping_stone'
   | 'chatting'
   | 'in_love'
+  | 'art_critic'
   | 'admiring_wall'
+  | 'night_cold'
   | 'resting'
   | 'walking'
   | 'idle';
@@ -76,8 +79,8 @@ const WORLD_POIS: WorldPOI[] = [
   { id: 'tree_ul', zone: 'upper_left_log', kind: 'pick_fruit', x: 84, y: 286, facing: -1, roleTag: 'wandering_villager', actionType: 'picking_fruit' },
   { id: 'spear_north', zone: 'upper_left_log', kind: 'spear', x: 126, y: 276, facing: 1, roleTag: 'spear_hunter', actionType: 'waving_spear' },
   { id: 'log_inspect', zone: 'upper_left_log', kind: 'inspect', x: 162, y: 318, facing: -1, roleTag: 'log_observer', actionType: 'inspecting_log' },
-  // Zone 2: Upper-Right (Cave Approach)
-  { id: 'cave_view_1', zone: 'upper_right_cave', kind: 'observe', x: 244, y: 312, facing: 1, roleTag: 'cave_observer', actionType: 'admiring_wall' },
+  // Zone 2: Upper-Right (Cave Approach & Art Critics)
+  { id: 'cave_view_1', zone: 'upper_right_cave', kind: 'observe', x: 244, y: 312, facing: 1, roleTag: 'cave_observer', actionType: 'art_critic' },
   { id: 'cave_view_2', zone: 'upper_right_cave', kind: 'observe', x: 298, y: 326, facing: 1, roleTag: 'cave_observer', actionType: 'admiring_wall' },
   // Zone 3: Center (Pond Shoreline — STRICT MAX 2 in normal flow!)
   { id: 'drink_ne', zone: 'center_pond', kind: 'drink', x: 244, y: 392, facing: -1, roleTag: 'water_drinker', actionType: 'drinking' },
@@ -156,6 +159,7 @@ export interface CavemanNPC {
   baseHeight: number;
   walkSpeed: number;
   facing: number;
+  facingCooldown: number;
   spawnInitial: boolean;
   spawned: boolean;
   cyclesDone: number;
@@ -191,6 +195,9 @@ export class AgentAI {
   public readonly navGrid: NavGrid;
   public npcs: CavemanNPC[] = [];
   private branchBias: Partial<Record<BranchId, number>> = {};
+  private isNightTime = false;
+  private hasWarmFire = false;
+  private skitCooldown = 5.0;
 
   constructor(scene: Phaser.Scene, episode: EpisodeConfig) {
     this.scene = scene;
@@ -266,6 +273,7 @@ export class AgentAI {
         baseHeight,
         walkSpeed: 24 + Math.random() * 12,
         facing: defaultFacing,
+        facingCooldown: 0,
         spawnInitial: def.spawnInitial,
         spawned: def.spawnInitial,
         cyclesDone: 0,
@@ -320,6 +328,11 @@ export class AgentAI {
       });
       delay += 240;
     }
+  }
+
+  setWorldEnvironment(isNight: boolean, hasWarmFire: boolean): void {
+    this.isNightTime = isNight;
+    this.hasWarmFire = hasWarmFire;
   }
 
   boostBranchBias(branchId: BranchId): void {
@@ -516,6 +529,7 @@ export class AgentAI {
       baseHeight: 26,
       walkSpeed: 38,
       facing: 1,
+      facingCooldown: 0,
       spawnInitial: false,
       spawned: true,
       cyclesDone: 0,
@@ -575,17 +589,31 @@ export class AgentAI {
     }
   }
 
+  /**
+   * Believable, gradual Drought sequence:
+   * Villagers show thirst bubbles & slow exhaustion; only 2 gradually faint over 3.2s
+   * (NO robotic rapid-fire domino deaths!).
+   */
   triggerDroughtCollapse(onVictimDown: (x: number, y: number) => void): void {
-    const victims = this.npcs.filter((n) => n.spawned).slice(0, 6);
-    victims.forEach((npc, idx) => {
-      this.showBubble(npc, '💧', 3.4);
-      this.scene.time.delayedCall(600 + idx * 420, () => {
+    const active = this.npcs.filter((n) => n.spawned && n.state !== 'COLLAPSED');
+    active.forEach((npc, idx) => {
+      this.showBubble(npc, idx % 2 === 0 ? '💧' : '🥵', 3.8);
+      npc.rig.setMood('scared');
+    });
+    const fainting = active.slice(0, 2);
+    fainting.forEach((npc, idx) => {
+      this.scene.time.delayedCall(1200 + idx * 1350, () => {
+        if (npc.state === 'COLLAPSED') return;
         this.collapseNpc(npc);
         onVictimDown(npc.x, npc.y);
       });
     });
   }
 
+  /**
+   * Believable First War sequence:
+   * Two rivals argue angrily -> spear thrown -> crowd gasps in panic -> 2 gradual casualties over 3.4s.
+   */
   triggerChaosCollapse(
     onVictimDown: (x: number, y: number) => void,
     onSpearThrow: (x0: number, y0: number, x1: number, y1: number) => void
@@ -602,13 +630,13 @@ export class AgentAI {
       this.showBubble(npc, panicSymbols[Math.floor(Math.random() * panicSymbols.length)], 3.8);
     }
 
-    const victims = this.npcs.filter((n) => n.spawned && n.id !== 'spear_1').slice(0, 5);
+    const victims = this.npcs.filter((n) => n.spawned && n.id !== 'spear_1').slice(0, 2);
     const attacker = this.getNpcById('spear_1') ?? this.npcs[0];
     victims.forEach((npc, idx) => {
-      this.scene.time.delayedCall(450 + idx * 580, () => {
+      this.scene.time.delayedCall(900 + idx * 1450, () => {
         if (!npc.spawned || npc.state === 'COLLAPSED') return;
         onSpearThrow(attacker.x, attacker.y - 16, npc.x, npc.y - 16);
-        this.scene.time.delayedCall(340, () => {
+        this.scene.time.delayedCall(380, () => {
           this.collapseNpc(npc);
           onVictimDown(npc.x, npc.y);
         });
@@ -616,20 +644,24 @@ export class AgentAI {
     });
   }
 
+  /**
+   * Believable Taboo of the Dark sequence:
+   * Curious villager singes hand and jumps back in alarm (NO instant death!),
+   * tribe rushes to douse the flames with pond water and billowing steam.
+   */
   triggerPyrophobiaPanic(
     onVictimDown: (x: number, y: number) => void,
     onWaterThrow: (x0: number, y0: number) => void
   ): void {
     const victim = this.getNpcById('log_curious');
     if (victim && victim.spawned) {
-      victim.state = 'CHOREOGRAPHED';
-      victim.path = this.navGrid.findPath(victim.x, victim.y, 152, 332);
+      victim.state = 'PANIC';
+      victim.rig.setMood('scared');
+      this.showBubble(victim, '🔥😱', 3.0);
+      const retreat = this.navGrid.findNearestWalkable(190, 310);
+      victim.path = this.navGrid.findPath(victim.x, victim.y, retreat.x, retreat.y);
       victim.pathIndex = 0;
-      this.showBubble(victim, '😱', 2.4);
-      this.scene.time.delayedCall(620, () => {
-        this.collapseNpc(victim);
-        onVictimDown(victim.x, victim.y);
-      });
+      void onVictimDown;
     }
     const helpers = this.npcs
       .filter((n) => n.spawned && n.id !== 'log_curious' && n.id !== 'shiver_1')
@@ -777,32 +809,77 @@ export class AgentAI {
   }
 
   /**
-   * Soft peer separation (min 28px) that gently nudges overlapping on-screen NPCs apart
-   * without jitter/flicker, immediately clamped by NavGrid hard collision.
+   * Zero-flicker soft separation: ONLY gently nudges actively moving NPCs and
+   * ONLY applies the nudge if the target point is ALREADY walkable (zero NavGrid ping-pong!).
    */
   private applySoftSeparation(dt: number): void {
     const minSep = 28;
     for (let i = 0; i < this.npcs.length; i += 1) {
       const a = this.npcs[i];
-      if (!a.spawned || a.state === 'COLLAPSED' || a.state === 'ENTERING' || a.state === 'EXITING') continue;
+      if (!a.spawned || (a.state !== 'WANDER' && a.state !== 'PANIC')) continue;
 
-      for (let j = i + 1; j < this.npcs.length; j += 1) {
+      for (let j = 0; j < this.npcs.length; j += 1) {
+        if (i === j) continue;
         const b = this.npcs[j];
         if (!b.spawned || b.state === 'COLLAPSED' || b.state === 'ENTERING' || b.state === 'EXITING') continue;
 
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
         const dist = Math.hypot(dx, dy);
-        if (dist > 0.1 && dist < minSep) {
-          const push = Math.min(24 * dt, (minSep - dist) * 0.32);
-          const nx = dx / dist;
-          const ny = dy / dist;
-          a.x -= nx * push * 0.5;
-          a.y -= ny * push * 0.5;
-          b.x += nx * push * 0.5;
-          b.y += ny * push * 0.5;
+        if (dist > 0.5 && dist < minSep) {
+          const push = Math.min(18 * dt, (minSep - dist) * 0.25);
+          const nx = a.x + (dx / dist) * push;
+          const ny = a.y + (dy / dist) * push;
+          if (this.navGrid.isWalkableWorld(nx, ny)) {
+            a.x = nx;
+            a.y = ny;
+          }
         }
       }
+    }
+  }
+
+  /**
+   * Autonomous comedic prehistoric micro-skits (Cities: Skylines ant-farm delight!):
+   * Berry Thief & Chase, Cave Art Critic, Night Huddle/Yawn, and Show-Off!
+   */
+  private updateMicroSkits(dt: number): void {
+    this.skitCooldown -= dt;
+    if (this.skitCooldown > 0) return;
+    this.skitCooldown = 5.5 + Math.random() * 4.5;
+
+    // 1. Nighttime cold/yawn reactions when it's dark and no fire is lit!
+    if (this.isNightTime && !this.hasWarmFire) {
+      const chilly = this.npcs.filter((n) => n.spawned && (n.state === 'IDLE' || n.state === 'AMBIENT_ACTION'));
+      if (chilly.length > 0) {
+        const pick = chilly[Math.floor(Math.random() * chilly.length)];
+        pick.currentAction = 'night_cold';
+        this.showBubble(pick, Math.random() < 0.5 ? '🥶' : '💤', 2.8);
+        pick.rig.setMood('cold');
+        return;
+      }
+    }
+
+    // 2. Berry Thief comedic chase!
+    const forager = this.npcs.find((n) => n.spawned && n.state === 'AMBIENT_ACTION' && n.currentAction === 'picking_fruit');
+    const runner = this.npcs.find((n) => n.spawned && n.id !== forager?.id && n.state === 'WANDER' && n.stateLockTimer <= 0);
+    if (forager && runner) {
+      runner.currentAction = 'berry_thief';
+      runner.rig.setProp('berry');
+      this.showBubble(runner, '😈', 2.8);
+      this.showBubble(forager, '😡', 2.8);
+      forager.rig.setMood('angry');
+      const escape = this.navGrid.getRandomWalkablePoint();
+      runner.path = this.navGrid.findPath(runner.x, runner.y, escape.x, escape.y);
+      runner.pathIndex = 0;
+      return;
+    }
+
+    // 3. Cave Art Critic reaction
+    const critic = this.npcs.find((n) => n.spawned && n.state === 'AMBIENT_ACTION' && n.currentAction === 'art_critic');
+    if (critic) {
+      this.showBubble(critic, Math.random() < 0.55 ? '🤔' : '👍', 2.6);
+      return;
     }
   }
 
@@ -813,7 +890,7 @@ export class AgentAI {
     const dy = target.y - npc.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist < 5) {
+    if (dist < 8) {
       npc.x = target.x;
       npc.y = target.y;
       npc.pathIndex += 1;
@@ -823,20 +900,28 @@ export class AgentAI {
     const step = Math.min(dist, speed * dt);
     npc.x += (dx / dist) * step;
     npc.y += (dy / dist) * step;
-    if (Math.abs(dx) > 1.2) {
-      npc.facing = dx > 0 ? 1 : -1;
-      npc.rig.setFacing(npc.facing);
+
+    // Anti-flicker facing hysteresis (requires >4px horizontal delta + 0.35s cooldown!)
+    if (Math.abs(dx) > 4.0 && npc.facingCooldown <= 0) {
+      const nextFacing = dx > 0 ? 1 : -1;
+      if (nextFacing !== npc.facing) {
+        npc.facing = nextFacing;
+        npc.facingCooldown = 0.35;
+        npc.rig.setFacing(npc.facing);
+      }
     }
     return true;
   }
 
   update(dtSeconds: number): void {
     this.tryTriggerSpontaneousChats();
+    this.updateMicroSkits(dtSeconds);
 
     for (const npc of this.npcs) {
       if (!npc.spawned) continue;
 
       if (npc.stateLockTimer > 0) npc.stateLockTimer = Math.max(0, npc.stateLockTimer - dtSeconds);
+      if (npc.facingCooldown > 0) npc.facingCooldown = Math.max(0, npc.facingCooldown - dtSeconds);
       if (npc.chatCooldown > 0) npc.chatCooldown = Math.max(0, npc.chatCooldown - dtSeconds);
       if (npc.reactTimer > 0) {
         npc.reactTimer = Math.max(0, npc.reactTimer - dtSeconds);

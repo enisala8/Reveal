@@ -52,6 +52,12 @@ export class GameScene extends Phaser.Scene {
   private roastedFishSprite!: Phaser.GameObjects.Image;
   private hutSprite!: Phaser.GameObjects.Image;
   private hutProgress = 0;
+  // Living Day / Sunset / Night / Dawn cycle + fireflies + firelight
+  private dayTime = 0.08; // 0..1 over 85s (0..0.44 Day, 0.44..0.60 Sunset, 0.60..0.86 Night, 0.86..1.0 Dawn)
+  private dayNightOverlay!: Phaser.GameObjects.Rectangle;
+  private firelightGfx!: Phaser.GameObjects.Graphics;
+  private fireflyGfx!: Phaser.GameObjects.Graphics;
+  private timeBadgeIcon!: Phaser.GameObjects.Text;
   private cinematicWash!: Phaser.GameObjects.Rectangle;
   private isCinematicPlaying = false;
 
@@ -134,7 +140,26 @@ export class GameScene extends Phaser.Scene {
     this.agentAI = new AgentAI(this, this.episode);
     this.scheduleTribeAutoSpawn();
 
-    // 6. Slow-motion subtle tint, Cinematic atmosphere wash & Green L-Bracket Viewfinder
+    // 6. Living Day/Sunset/Night overlay, Fireflies, Warm Firelight, Cinematic wash & Green Viewfinder
+    this.dayNightOverlay = this.add
+      .rectangle(195, 422, 390, 844, 0x111a33, 0)
+      .setDepth(825);
+    this.firelightGfx = this.add.graphics().setDepth(828);
+    this.fireflyGfx = this.add.graphics().setDepth(832);
+
+    // Subtle time-of-day indicator pill top-right
+    const timeBadgeBg = this.add.graphics().setDepth(1000);
+    timeBadgeBg.fillStyle(0x1b1510, 0.18);
+    timeBadgeBg.fillCircle(362, 46, 16);
+    timeBadgeBg.fillStyle(0xfaf6ee, 0.92);
+    timeBadgeBg.lineStyle(1.4, 0xd4c7b4, 1);
+    timeBadgeBg.fillCircle(362, 44, 16);
+    timeBadgeBg.strokeCircle(362, 44, 16);
+    this.timeBadgeIcon = this.add
+      .text(362, 44, '☀️', { fontSize: '14px' })
+      .setOrigin(0.5)
+      .setDepth(1001);
+
     this.cinematicWash = this.add
       .rectangle(195, 422, 390, 844, 0xffd978, 0)
       .setDepth(840)
@@ -1321,6 +1346,88 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Living 85-second Day / Golden Sunset / Starry Night / Dawn cycle:
+   * Casts warm sunset amber, deep blue night with drifting golden fireflies,
+   * and warm flickering light halos around active fire/campfire!
+   */
+  private updateDayNightCycle(dt: number, t: number): void {
+    this.dayTime = (this.dayTime + dt / 85) % 1;
+    const p = this.dayTime;
+
+    let overlayColor = 0x111a33;
+    let overlayAlpha = 0;
+    let isNight = false;
+    let icon = '☀️';
+
+    if (p < 0.44) {
+      // Bright sunlit day
+      overlayAlpha = 0;
+      icon = '☀️';
+    } else if (p < 0.6) {
+      // Warm amber-rose golden sunset
+      const k = Math.sin(((p - 0.44) / 0.16) * Math.PI);
+      overlayColor = 0xd96e2c;
+      overlayAlpha = k * 0.22;
+      icon = '🌅';
+    } else if (p < 0.86) {
+      // Cool starry prehistoric night
+      isNight = true;
+      const mid = (p - 0.6) / 0.26;
+      const env = Math.min(1, Math.min(mid * 4, (1 - mid) * 4));
+      overlayColor = 0x101933;
+      overlayAlpha = env * 0.44;
+      icon = '🌙';
+    } else {
+      // Soft lavender-gold dawn
+      const k = Math.sin(((p - 0.86) / 0.14) * Math.PI);
+      overlayColor = 0xc98b5b;
+      overlayAlpha = k * 0.16;
+      icon = '🌅';
+    }
+
+    this.dayNightOverlay.setFillStyle(overlayColor, overlayAlpha);
+    if (this.timeBadgeIcon.text !== icon) {
+      this.timeBadgeIcon.setText(icon);
+    }
+
+    this.agentAI.setWorldEnvironment(isNight, this.fireActiveOnLog || this.campfireActive);
+
+    // Draw warm glowing light pools around fire/campfire during dusk/night!
+    this.firelightGfx.clear();
+    if (overlayAlpha > 0.08 && (this.fireActiveOnLog || this.campfireActive)) {
+      const pulse = 1 + Math.sin(t * 11) * 0.06;
+      if (this.fireActiveOnLog) {
+        const { fallenLog } = this.episode.world;
+        this.firelightGfx.fillStyle(0xffb84d, 0.16 * (overlayAlpha / 0.44));
+        this.firelightGfx.fillCircle(fallenLog.cx, fallenLog.cy - 8, 66 * pulse);
+        this.firelightGfx.fillStyle(0xffe184, 0.18 * (overlayAlpha / 0.44));
+        this.firelightGfx.fillCircle(fallenLog.cx, fallenLog.cy - 8, 34 * pulse);
+      }
+      if (this.campfireActive) {
+        const { campfire } = this.episode.world;
+        this.firelightGfx.fillStyle(0xffb84d, 0.2 * (overlayAlpha / 0.44));
+        this.firelightGfx.fillCircle(campfire.x, campfire.y - 6, 78 * pulse);
+        this.firelightGfx.fillStyle(0xffe184, 0.22 * (overlayAlpha / 0.44));
+        this.firelightGfx.fillCircle(campfire.x, campfire.y - 6, 40 * pulse);
+      }
+    }
+
+    // Drifting golden fireflies at sunset & night!
+    this.fireflyGfx.clear();
+    if (p >= 0.54 && p <= 0.9) {
+      for (let i = 0; i < 8; i += 1) {
+        const fx = 50 + ((i * 47 + Math.sin(t * 0.6 + i * 1.7) * 38) % 300);
+        const fy = 280 + ((i * 59 + Math.cos(t * 0.5 + i * 2.3) * 32) % 390);
+        const glow = 0.25 + 0.75 * Math.abs(Math.sin(t * 3.2 + i * 1.3));
+        this.fireflyGfx.fillStyle(0xffe97d, glow * 0.35);
+        this.fireflyGfx.fillCircle(fx, fy, 4.5);
+        this.fireflyGfx.fillStyle(0xfff9c4, glow * 0.95);
+        this.fireflyGfx.fillCircle(fx, fy, 1.8);
+      }
+    }
+  }
+
   private drawAmbientWildlife(t: number, dt: number): void {
     const g = this.wildlifeGfx;
     g.clear();
@@ -1510,6 +1617,7 @@ export class GameScene extends Phaser.Scene {
     this.fxClock += dt;
     this.drawDynamicWorldProps(this.fxClock);
     this.drawAmbientWildlife(this.fxClock, dt);
+    this.updateDayNightCycle(dt, this.fxClock);
 
     // Subtle animated pond ripples (disappear if pond is dried out!)
     this.rippleTime += dt;
