@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import captionsData from '../data/captions.json';
 import type { AgentAI } from '../simulation/AgentAI';
-import type { EpisodeConfig } from '../simulation/WorldStateMachine';
+import type { WorldStateMachine } from '../simulation/WorldStateMachine';
 import { applyCharcoalSketchFilter } from './CharcoalFilter';
 
 export interface FrameCaptureResult {
@@ -11,12 +11,13 @@ export interface FrameCaptureResult {
   dataUrl: string;
   caption: string;
   primaryTag: string;
+  capturedTags: string[];
   timestamp: number;
 }
 
 const captionCursor: Record<string, number> = {};
 
-function pickCaption(tag: string): string {
+function pickFallbackCaption(tag: string): string {
   const map = captionsData.byTag as Record<string, string[]>;
   const pool = map[tag] ?? map.fallback;
   const idx = captionCursor[tag] ?? 0;
@@ -24,35 +25,48 @@ function pickCaption(tag: string): string {
   return pool[idx];
 }
 
-function detectPrimaryTag(
+function detectCapturedTags(
   rect: Phaser.Geom.Rectangle,
   agentAI: AgentAI,
-  episode: EpisodeConfig
-): string {
+  worldState: WorldStateMachine
+): string[] {
+  const tags: string[] = [];
+  const episode = worldState.episode;
+  const { caveWall, fallenLog, pond, leftTree, fishBank } = episode.world;
+
+  // 1. Check active NPCs inside frame (sorted closest to center first)
   const capturedNpcs = agentAI.getNpcsInRect(rect);
-
-  if (capturedNpcs.length >= 3) {
-    return 'crowd';
+  const cx = rect.centerX;
+  const cy = rect.centerY;
+  capturedNpcs.sort(
+    (a, b) =>
+      Math.hypot(a.x - cx, a.y - a.baseHeight * 0.45 - cy) -
+      Math.hypot(b.x - cx, b.y - b.baseHeight * 0.45 - cy)
+  );
+  for (const npc of capturedNpcs) {
+    if (!tags.includes(npc.role)) {
+      tags.push(npc.role);
+    }
   }
 
-  if (capturedNpcs.length > 0) {
-    // Prefer closest NPC to viewfinder center
-    const cx = rect.centerX;
-    const cy = rect.centerY;
-    capturedNpcs.sort((a, b) => Math.hypot(a.x - cx, a.y - 14 - cy) - Math.hypot(b.x - cx, b.y - 14 - cy));
-    return capturedNpcs[0].role;
-  }
-
-  // Check world landmarks if no NPCs were framed
-  const { caveWall, fallenLog, pond } = episode.world;
-  const wallRect = new Phaser.Geom.Rectangle(caveWall.x, caveWall.y, caveWall.width, caveWall.height);
-  if (Phaser.Geom.Intersects.RectangleToRectangle(rect, wallRect)) {
-    return 'cave_wall';
-  }
-
+  // 2. Check dynamic world landmarks / active stage props
   const distLog = Math.hypot(rect.centerX - fallenLog.cx, rect.centerY - fallenLog.cy);
-  if (distLog < fallenLog.rx + 18) {
-    return 'fallen_log';
+  if (distLog < fallenLog.rx + 28) {
+    tags.push(worldState.flags.tree_burning ? 'burning_log' : 'fallen_log');
+  }
+
+  if (worldState.flags.spear_in_tree) {
+    const distTree = Math.hypot(rect.centerX - leftTree.x, rect.centerY - leftTree.y);
+    if (distTree < 76) {
+      tags.push('spear_in_tree');
+    }
+  }
+
+  if (worldState.flags.fish_roasted || worldState.flags.fish_on_bank) {
+    const distFish = Math.hypot(rect.centerX - fishBank.x, rect.centerY - fishBank.y);
+    if (distFish < 62) {
+      tags.push(worldState.flags.fish_roasted ? 'roasted_fish' : 'fish_bank');
+    }
   }
 
   const distPond = Math.hypot(
@@ -60,29 +74,44 @@ function detectPrimaryTag(
     (rect.centerY - pond.cy) / pond.ry
   );
   if (distPond < 1.05) {
-    return 'pond_fish';
+    tags.push('pond_fish');
   }
 
-  return 'fallback';
+  const wallRect = new Phaser.Geom.Rectangle(
+    caveWall.x,
+    caveWall.y,
+    caveWall.width,
+    caveWall.height
+  );
+  if (Phaser.Geom.Intersects.RectangleToRectangle(rect, wallRect)) {
+    tags.push('cave_wall');
+  }
+
+  if (tags.length === 0) {
+    tags.push('fallback');
+  }
+
+  return tags;
 }
 
 let captureSeq = 0;
 
 /**
- * Captures the live game world pixels inside the given logical frame rectangle,
- * temporarily hiding HUD/viewfinder layers for a single clean render pass,
- * then applies the monochrome charcoal sketch filter.
+ * Captures live game world pixels inside the frame rectangle (temporarily hiding HUD/viewfinder),
+ * applies the monochrome charcoal sketch filter, and detects all framed tags & branch captions.
  */
 export function captureWorldFrame(
   scene: Phaser.Scene,
   frameRect: Phaser.Geom.Rectangle,
   agentAI: AgentAI,
-  episode: EpisodeConfig,
+  worldState: WorldStateMachine,
   setOverlayHidden: (hidden: boolean) => void
 ): Promise<FrameCaptureResult> {
   return new Promise((resolve) => {
-    const primaryTag = detectPrimaryTag(frameRect, agentAI, episode);
-    const caption = pickCaption(primaryTag);
+    const capturedTags = detectCapturedTags(frameRect, agentAI, worldState);
+    const primaryTag = capturedTags[0] ?? 'fallback';
+    const branchCaption = worldState.previewCaptionForTags(capturedTags);
+    const caption = branchCaption ?? pickFallbackCaption(primaryTag);
 
     const canvas = scene.game.canvas;
     const scaleX = canvas.width / scene.scale.width;
@@ -130,6 +159,7 @@ export function captureWorldFrame(
             dataUrl: cardDataUrl,
             caption,
             primaryTag,
+            capturedTags,
             timestamp: Date.now(),
           });
         });

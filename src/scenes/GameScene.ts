@@ -6,13 +6,19 @@ import { saveSystem } from '../core/SaveSystem';
 import episode1Raw from '../data/episodes/ep01_first_flame.json';
 import { AgentAI } from '../simulation/AgentAI';
 import { eventBus } from '../simulation/EventBus';
-import { WorldStateMachine, type EpisodeConfig } from '../simulation/WorldStateMachine';
+import {
+  WorldStateMachine,
+  type BranchId,
+  type EndingDef,
+  type EpisodeConfig,
+} from '../simulation/WorldStateMachine';
 import { DynamicHUD } from '../ui/DynamicHUD';
+import { EndingOverlay } from '../ui/EndingOverlay';
 import { EraTooltip } from '../ui/EraTooltip';
 import { SettingsDrawer } from '../ui/SettingsDrawer';
 import { SnapshotPopup } from '../ui/SnapshotPopup';
 
-const VIEWFINDER_SIZE = 112;
+const VIEWFINDER_SIZE = 108;
 
 export class GameScene extends Phaser.Scene {
   private episode!: EpisodeConfig;
@@ -22,10 +28,25 @@ export class GameScene extends Phaser.Scene {
   private eraTooltip!: EraTooltip;
   private settingsDrawer!: SettingsDrawer;
   private snapshotPopup!: SnapshotPopup;
+  private endingOverlay!: EndingOverlay;
 
-  // World ambiance
+  // World ambiance & dynamic branch FX layers
+  private pondDryOverlay!: Phaser.GameObjects.Graphics;
   private pondRippleGfx!: Phaser.GameObjects.Graphics;
+  private worldPropsGfx!: Phaser.GameObjects.Graphics;
+  private fxLayer!: Phaser.GameObjects.Container;
   private rippleTime = 0;
+  private fxClock = 0;
+  private pondDryLevel = 0; // 0 = full water, 0.35 = receding, 1 = cracked dry mud
+  private fireActiveOnLog = false;
+  private campfireActive = false;
+  private spearStuckInTree = false;
+  private fishState: 'none' | 'floating' | 'bank' | 'roasted' = 'none';
+
+  // Timers
+  private tribeAutoSpawnTimer: Phaser.Time.TimerEvent | null = null;
+  private fishLightningTimer: Phaser.Time.TimerEvent | null = null;
+  private endingDelayTimer: Phaser.Time.TimerEvent | null = null;
 
   // Cave wall etching layer
   private caveWallEtchings!: Phaser.GameObjects.Container;
@@ -41,7 +62,7 @@ export class GameScene extends Phaser.Scene {
   private slowMoOverlay!: Phaser.GameObjects.Rectangle;
   private viewfinderPos = { x: 230, y: 390 };
 
-  // Lightweight Phase 1 Hint bubble & Session Gallery modal
+  // Minimalist Smart Hint bubble & Session Gallery modal
   private hintBubble!: Phaser.GameObjects.Container;
   private hintBg!: Phaser.GameObjects.Graphics;
   private hintText!: Phaser.GameObjects.Text;
@@ -59,19 +80,25 @@ export class GameScene extends Phaser.Scene {
     this.episode = episode1Raw as EpisodeConfig;
     this.worldState = new WorldStateMachine(this.episode);
 
-    // 1. Real Hand-Painted 2.5D Prehistoric Clearing Background
+    // 1. Hand-Painted Wide-FOV 2.5D Prehistoric Clearing Background
     this.add.image(195, 422, 'bg_ep01_empty').setDisplaySize(390, 844).setDepth(0);
 
-    // 2. Subtle Animated Pond Ripples
+    // 2. Dynamic Pond Dry/Cracked Mud Layer & Animated Ripples
+    this.pondDryOverlay = this.add.graphics().setDepth(15);
     this.pondRippleGfx = this.add.graphics().setDepth(20);
 
     // 3. Cave Wall Etchings Container (upper-right sandstone alcove)
     this.caveWallEtchings = this.add.container(0, 0).setDepth(30);
 
-    // 4. 10 Living Caveman NPCs
-    this.agentAI = new AgentAI(this, this.episode);
+    // 4. World Branch Props (Spear in tree, fish, fire flames, campfire, steam)
+    this.worldPropsGfx = this.add.graphics().setDepth(520);
+    this.fxLayer = this.add.container(0, 0).setDepth(780);
 
-    // 5. Slow-motion subtle tint & Green 4-Corner L-Bracket Viewfinder
+    // 5. Caveman Tribe (starts with 1 drinker; spawns remaining 10 on first capture or after 4s)
+    this.agentAI = new AgentAI(this, this.episode);
+    this.scheduleTribeAutoSpawn();
+
+    // 6. Slow-motion subtle tint & Clean Green 4-Corner L-Bracket Viewfinder
     this.slowMoOverlay = this.add
       .rectangle(195, 422, 390, 844, 0x162418, 0.14)
       .setDepth(850)
@@ -80,7 +107,7 @@ export class GameScene extends Phaser.Scene {
 
     this.buildViewfinder();
 
-    // 6. Prehistoric HUD, Era Tooltip, Settings Drawer, Snapshot Popup
+    // 7. Prehistoric HUD, Era Tooltip, Settings Drawer, Snapshot Popup, Ending Overlay
     this.hud = new DynamicHUD(this, this.episode.eraDate);
     this.eraTooltip = new EraTooltip(this, this.episode.tooltip);
     this.settingsDrawer = new SettingsDrawer(this, (open) => {
@@ -89,6 +116,9 @@ export class GameScene extends Phaser.Scene {
     this.snapshotPopup = new SnapshotPopup(this, {
       x: this.episode.world.caveWall.centerX,
       y: this.episode.world.caveWall.centerY,
+    });
+    this.endingOverlay = new EndingOverlay(this, () => {
+      this.resetEpisode();
     });
 
     this.buildHintBubble();
@@ -99,6 +129,17 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const unsub of this.unsubscribers) unsub();
       this.unsubscribers = [];
+    });
+  }
+
+  private scheduleTribeAutoSpawn(): void {
+    if (this.tribeAutoSpawnTimer) {
+      this.tribeAutoSpawnTimer.remove(false);
+    }
+    this.tribeAutoSpawnTimer = this.time.delayedCall(4000, () => {
+      if (this.worldState.markTribeSpawned()) {
+        this.agentAI.spawnTribe();
+      }
     });
   }
 
@@ -117,14 +158,13 @@ export class GameScene extends Phaser.Scene {
     g.clear();
 
     const half = size / 2;
-    const arm = 24;
-    const thick = 6.5;
+    const arm = 22;
+    const thick = 6;
 
-    // Subtle warm sunlit glow inside the capture frame
-    g.fillStyle(0xf8ffe6, 0.11);
+    // Subtle sunlit focus highlight inside frame (no crosshair/plus signs!)
+    g.fillStyle(0xf8ffe6, 0.1);
     g.fillRoundedRect(-half + 4, -half + 4, size - 8, size - 8, 8);
 
-    // Draw 4 crisp rounded green L-brackets (matching docs/references/ref_gameplay_wide.jpg)
     const corners: Array<[number, number]> = [
       [-1, -1],
       [1, -1],
@@ -138,15 +178,13 @@ export class GameScene extends Phaser.Scene {
       const ix = ox - sx * arm;
       const iy = oy - sy * arm;
 
-      // Dark outer ink outline
-      g.lineStyle(thick + 3.4, 0x1a3813, 0.96);
+      g.lineStyle(thick + 3.2, 0x1a3813, 0.96);
       g.beginPath();
       g.moveTo(ix, oy);
       g.lineTo(ox, oy);
       g.lineTo(ox, iy);
       g.strokePath();
 
-      // Vibrant green bracket core
       g.lineStyle(thick, 0x70e556, 1);
       g.beginPath();
       g.moveTo(ix, oy);
@@ -154,8 +192,7 @@ export class GameScene extends Phaser.Scene {
       g.lineTo(ox, iy);
       g.strokePath();
 
-      // Thin sunlit inner highlight
-      g.lineStyle(1.6, 0xc4ffab, 0.9);
+      g.lineStyle(1.5, 0xc4ffab, 0.9);
       g.beginPath();
       g.moveTo(ix + sx * 1.5, oy - sy * 1.2);
       g.lineTo(ox - sx * 1.2, oy - sy * 1.2);
@@ -165,7 +202,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildHintBubble(): void {
-    this.hintBubble = this.add.container(195, 692);
+    this.hintBubble = this.add.container(195, 706);
     this.hintBubble.setDepth(1250);
     this.hintBubble.setVisible(false);
     this.hintBg = this.add.graphics();
@@ -177,7 +214,7 @@ export class GameScene extends Phaser.Scene {
         color: '#221a14',
         align: 'center',
         lineSpacing: 3,
-        wordWrap: { width: 270 },
+        wordWrap: { width: 274 },
       })
       .setOrigin(0.5);
     this.hintBubble.add([this.hintBg, this.hintText]);
@@ -190,7 +227,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.hintText.setText(`💡 ${message}`);
     const bounds = this.hintText.getBounds();
-    const w = Math.max(230, Math.min(316, bounds.width + 36));
+    const w = Math.max(230, Math.min(318, bounds.width + 36));
     const h = Math.max(46, bounds.height + 22);
 
     this.hintBg.clear();
@@ -199,18 +236,18 @@ export class GameScene extends Phaser.Scene {
     this.hintBg.fillStyle(0xfaf6ec, 0.99);
     this.hintBg.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
 
-    this.hintBubble.setVisible(true).setAlpha(0).setScale(0.92).setY(702);
+    this.hintBubble.setVisible(true).setAlpha(0).setScale(0.92).setY(714);
     this.tweens.killTweensOf(this.hintBubble);
     this.tweens.add({
       targets: this.hintBubble,
       alpha: 1,
       scale: 1,
-      y: 688,
+      y: 700,
       duration: 180,
       ease: 'Back.easeOut',
     });
 
-    this.hintTimer = this.time.delayedCall(3400, () => {
+    this.hintTimer = this.time.delayedCall(4200, () => {
       this.hideHintBubble();
     });
   }
@@ -268,6 +305,7 @@ export class GameScene extends Phaser.Scene {
     const blocker = this.add.rectangle(0, 0, panelW, panelH, 0x000000, 0).setInteractive();
     blocker.on('pointerdown', (p: Phaser.Input.Pointer) => p.event?.stopPropagation());
 
+    const unlocked = saveSystem.getUnlockedEndings(this.episode.id);
     const title = this.add
       .text(0, -panelH / 2 + 28, 'CAVE SKETCH GALLERY', {
         fontFamily: 'Fredoka, Nunito, sans-serif',
@@ -281,11 +319,11 @@ export class GameScene extends Phaser.Scene {
       .text(
         0,
         -panelH / 2 + 50,
-        `Session sketches: ${this.worldState.capturedSketches.length} • Full Archive in Phase 3`,
+        `Endings: ${unlocked.length} / 5 • Sketches: ${this.worldState.capturedSketches.length}`,
         {
           fontFamily: 'Nunito, sans-serif',
           fontSize: '11.5px',
-          fontStyle: '600',
+          fontStyle: '700',
           color: '#6b5a49',
         }
       )
@@ -343,7 +381,6 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // Close button
     const closeBtn = this.add.container(0, panelH / 2 - 34);
     const cg = this.add.graphics();
     cg.fillStyle(0xc8c2b4, 1);
@@ -393,13 +430,13 @@ export class GameScene extends Phaser.Scene {
   private bindEvents(): void {
     this.unsubscribers.push(
       eventBus.on('hud:toggle-tooltip', () => {
-        if (this.snapshotPopup.isActive) return;
+        if (this.snapshotPopup.isActive || this.endingOverlay.isOpen) return;
         this.settingsDrawer.close();
         this.closeGalleryModal();
         this.eraTooltip.toggle();
       }),
       eventBus.on('hud:toggle-settings', () => {
-        if (this.snapshotPopup.isActive) return;
+        if (this.snapshotPopup.isActive || this.endingOverlay.isOpen) return;
         this.eraTooltip.close();
         this.closeGalleryModal();
         this.hideHintBubble();
@@ -409,14 +446,14 @@ export class GameScene extends Phaser.Scene {
         this.resetEpisode();
       }),
       eventBus.on('hud:hint', () => {
-        if (this.snapshotPopup.isActive) return;
+        if (this.snapshotPopup.isActive || this.endingOverlay.isOpen) return;
         this.eraTooltip.close();
         this.settingsDrawer.close();
         this.closeGalleryModal();
-        this.showHintBubble(this.worldState.getNextHint());
+        this.showHintBubble(this.worldState.getSmartHint());
       }),
       eventBus.on('hud:gallery', () => {
-        if (this.snapshotPopup.isActive) return;
+        if (this.snapshotPopup.isActive || this.endingOverlay.isOpen) return;
         this.toggleGalleryModal();
       })
     );
@@ -426,24 +463,18 @@ export class GameScene extends Phaser.Scene {
     this.input.on(
       'pointerdown',
       (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
-        // Never start world capture if an interactive HUD/overlay element handled this pointerdown
-        if (currentlyOver.length > 0) {
+        if (currentlyOver.length > 0) return;
+        if (
+          this.snapshotPopup.isActive ||
+          this.isProcessingCapture ||
+          this.isGalleryOpen ||
+          this.endingOverlay.isOpen
+        ) {
           return;
         }
+        if (this.settingsDrawer.isOpen) return;
+        if (this.hud.isPointInHUD(pointer.x, pointer.y)) return;
 
-        if (this.snapshotPopup.isActive || this.isProcessingCapture || this.isGalleryOpen) {
-          return;
-        }
-
-        if (this.settingsDrawer.isOpen) {
-          return;
-        }
-
-        if (this.hud.isPointInHUD(pointer.x, pointer.y)) {
-          return;
-        }
-
-        // Dismiss tooltip / hint if open and wait for next press to frame
         if (this.eraTooltip.isOpen) {
           this.eraTooltip.close();
           return;
@@ -493,10 +524,10 @@ export class GameScene extends Phaser.Scene {
 
   private updateViewfinderPosition(rawX: number, rawY: number): void {
     const half = VIEWFINDER_SIZE / 2;
-    const minX = half + 8;
-    const maxX = 390 - half - 8;
-    const minY = half + 102;
-    const maxY = 732 - half - 6;
+    const minX = half + 6;
+    const maxX = 390 - half - 6;
+    const minY = half + 92;
+    const maxY = 742 - half - 6;
 
     this.viewfinderPos.x = Phaser.Math.Clamp(rawX, minX, maxX);
     this.viewfinderPos.y = Phaser.Math.Clamp(rawY, minY, maxY);
@@ -516,7 +547,6 @@ export class GameScene extends Phaser.Scene {
     audioManager.playCaptureScratch();
     hapticsManager.light();
 
-    // Hide viewfinder & slow-mo tint immediately so snapshot sees only clean world
     this.viewfinderContainer.setVisible(false);
     this.slowMoOverlay.setVisible(false).setAlpha(0);
 
@@ -524,7 +554,7 @@ export class GameScene extends Phaser.Scene {
       this,
       frameRect,
       this.agentAI,
-      this.episode,
+      this.worldState,
       (hidden) => {
         this.hud.setVisibleForCapture(!hidden);
       }
@@ -541,23 +571,445 @@ export class GameScene extends Phaser.Scene {
     };
     eventBus.emit('capture:completed', sketchPayload);
 
-    // Keep world gently paused/slow while inspecting the snapshot card
     this.targetTimeScale = 0.08;
 
     this.snapshotPopup.show(result, (landed) => {
       this.etchOntoCaveWall(landed);
-      this.worldState.recordBroadcast(sketchPayload);
       saveSystem.incrementTotalPainted();
+
+      const transition = this.worldState.applyBroadcast(sketchPayload, landed.capturedTags);
+      if (transition.spawnTribeNow) {
+        this.agentAI.spawnTribe();
+      }
+
       this.agentAI.triggerWallReaction();
       eventBus.emit('broadcast:landed', sketchPayload);
       this.targetTimeScale = 1;
+
+      if (transition.branchId) {
+        this.executeBranchChoreography(
+          transition.branchId,
+          transition.newStage,
+          transition.triggeredEnding
+        );
+      }
     });
+  }
+
+  /**
+   * Executes visual FX, lightweight particles, and NPC choreography for each of the 5 branches.
+   */
+  private executeBranchChoreography(
+    branchId: BranchId,
+    stage: number,
+    ending: EndingDef | null
+  ): void {
+    const { fallenLog, leftTree, pond, fishBank, campfire } = this.episode.world;
+
+    if (branchId === 'spear_chaos') {
+      if (stage === 1) {
+        // Toss a spinning spear into the air
+        this.animateProjectile(128, 260, 146, 200, 0x7b522c, 'spear');
+      } else if (stage === 2) {
+        // Spear flies and sticks visibly into the upper-left tree
+        this.animateProjectile(132, 268, leftTree.x + 14, leftTree.y, 0x7b522c, 'spear', () => {
+          this.spearStuckInTree = true;
+        });
+      } else if (stage === 3) {
+        this.spearStuckInTree = false;
+        this.animateProjectile(leftTree.x + 14, leftTree.y, 178, 310, 0x7b522c, 'spear');
+        this.agentAI.triggerChaosCollapse((n) => this.worldState.addDeaths(n));
+      }
+    } else if (branchId === 'lightning_fear') {
+      if (stage === 1) {
+        // Dark storm rumble flash
+        this.flashScreen(0x2d3a4b, 0.28, 320);
+      } else if (stage === 2) {
+        // Lightning strikes the fallen log -> slow-burning fire starts! (tree_burning = true)
+        this.strikeLightning(fallenLog.cx, fallenLog.cy - 8);
+        this.fireActiveOnLog = true;
+      } else if (stage === 3) {
+        // Curious villager burns, tribe splashes water & extinguishes fire
+        this.agentAI.triggerPyrophobiaPanic((n) => this.worldState.addDeaths(n));
+        this.time.delayedCall(950, () => {
+          this.fireActiveOnLog = false;
+          this.spawnSteamBurst(fallenLog.cx, fallenLog.cy - 10, 12);
+        });
+      }
+    } else if (branchId === 'wet_warmth') {
+      if (stage === 1) {
+        this.spawnWaterSplash(144, 494);
+      } else if (stage === 2) {
+        this.spawnWaterSplash(128, 508);
+      } else if (stage === 3) {
+        // Crossroad Victory 1 (Warmth): campfire lights up in lower clearing & tribe celebrates!
+        this.campfireActive = true;
+        this.agentAI.triggerWarmthCelebration(campfire);
+        this.spawnWarmSparkles(fallenLog.cx, fallenLog.cy - 10);
+        this.spawnWarmSparkles(campfire.x, campfire.y - 10);
+      }
+    } else if (branchId === 'fish_cooking') {
+      if (stage === 1) {
+        // Stone arcs into pond -> splash -> floating fish
+        this.animateProjectile(314, 502, pond.cx + 16, pond.cy, 0x8e897f, 'stone', () => {
+          this.spawnWaterSplash(pond.cx + 16, pond.cy);
+          this.fishState = 'floating';
+        });
+      } else if (stage === 2) {
+        // Fish placed on bank -> 5 seconds later lightning strikes & roasts it!
+        this.fishState = 'bank';
+        if (this.fishLightningTimer) this.fishLightningTimer.remove(false);
+        this.fishLightningTimer = this.time.delayedCall(5000, () => {
+          if (this.worldState.activeEnding) return;
+          this.strikeLightning(fishBank.x, fishBank.y - 4);
+          this.fishState = 'roasted';
+          this.worldState.triggerFishLightningRoast();
+          this.showHintBubble('Lightning roasted the fish! Frame the sizzling feast for the tribe!');
+        });
+      } else if (stage === 3) {
+        // Victory 2 (Feast): tribe celebrates around the roasted fish
+        if (this.fishLightningTimer) {
+          this.fishLightningTimer.remove(false);
+          this.fishLightningTimer = null;
+        }
+        if (this.fishState !== 'roasted') {
+          this.strikeLightning(fishBank.x, fishBank.y - 4);
+          this.fishState = 'roasted';
+        }
+        this.agentAI.triggerFeastCelebration(fishBank);
+      }
+    } else if (branchId === 'water_drought') {
+      if (stage === 1) {
+        this.agentAI.setDrinkerCount(2);
+      } else if (stage === 2) {
+        this.agentAI.setDrinkerCount(4);
+        this.pondDryLevel = 0.35;
+        this.redrawPondDryOverlay();
+      } else if (stage === 3) {
+        this.agentAI.setDrinkerCount(8);
+        this.pondDryLevel = 1;
+        this.redrawPondDryOverlay();
+        this.agentAI.triggerDroughtCollapse((n) => this.worldState.addDeaths(n));
+      }
+    }
+
+    if (ending) {
+      if (this.endingDelayTimer) this.endingDelayTimer.remove(false);
+      this.endingDelayTimer = this.time.delayedCall(1900, () => {
+        this.endingOverlay.show(
+          this.episode.id,
+          ending,
+          this.worldState.painted,
+          this.worldState.deaths
+        );
+      });
+    }
+  }
+
+  private strikeLightning(targetX: number, targetY: number): void {
+    // Subtle camera shake + dramatic white flash
+    this.cameras.main.shake(260, 0.009);
+    this.flashScreen(0xfff9db, 0.65, 220);
+    hapticsManager.medium();
+
+    const bolt = this.add.graphics().setDepth(820);
+    bolt.lineStyle(5, 0xfff5a8, 0.95);
+    bolt.beginPath();
+    bolt.moveTo(targetX + 22, 0);
+    bolt.lineTo(targetX - 10, targetY * 0.32);
+    bolt.lineTo(targetX + 14, targetY * 0.62);
+    bolt.lineTo(targetX - 6, targetY * 0.84);
+    bolt.lineTo(targetX, targetY);
+    bolt.strokePath();
+
+    bolt.lineStyle(2.4, 0xffffff, 1);
+    bolt.strokePath();
+
+    this.tweens.add({
+      targets: bolt,
+      alpha: 0,
+      duration: 340,
+      ease: 'Quad.easeOut',
+      onComplete: () => bolt.destroy(),
+    });
+  }
+
+  private flashScreen(color: number, alpha: number, duration: number): void {
+    const flash = this.add.rectangle(195, 422, 390, 844, color, alpha).setDepth(830);
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration,
+      onComplete: () => flash.destroy(),
+    });
+  }
+
+  private spawnWaterSplash(x: number, y: number): void {
+    for (let i = 0; i < 6; i += 1) {
+      const a = -Math.PI + (i / 5) * Math.PI;
+      const drop = this.add.circle(x, y, 3, 0xcff5ff, 0.9).setDepth(790);
+      this.tweens.add({
+        targets: drop,
+        x: x + Math.cos(a) * (16 + Math.random() * 10),
+        y: y + Math.sin(a) * (14 + Math.random() * 10) - 6,
+        alpha: 0,
+        scale: 0.2,
+        duration: 360,
+        ease: 'Quad.easeOut',
+        onComplete: () => drop.destroy(),
+      });
+    }
+  }
+
+  private spawnSteamBurst(x: number, y: number, count: number): void {
+    for (let i = 0; i < count; i += 1) {
+      const puff = this.add
+        .circle(x + (Math.random() - 0.5) * 34, y, 6 + Math.random() * 6, 0xf2f0eb, 0.78)
+        .setDepth(795);
+      this.tweens.add({
+        targets: puff,
+        y: y - 38 - Math.random() * 24,
+        scale: 1.9,
+        alpha: 0,
+        duration: 650 + Math.random() * 280,
+        ease: 'Quad.easeOut',
+        onComplete: () => puff.destroy(),
+      });
+    }
+  }
+
+  private spawnWarmSparkles(x: number, y: number): void {
+    for (let i = 0; i < 10; i += 1) {
+      const spark = this.add
+        .circle(x + (Math.random() - 0.5) * 30, y, 3.2, 0xffd85c, 0.95)
+        .setDepth(795);
+      this.tweens.add({
+        targets: spark,
+        x: spark.x + (Math.random() - 0.5) * 40,
+        y: y - 34 - Math.random() * 26,
+        alpha: 0,
+        scale: 0.2,
+        duration: 650 + Math.random() * 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => spark.destroy(),
+      });
+    }
+  }
+
+  private animateProjectile(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    color: number,
+    kind: 'spear' | 'stone',
+    onArrive?: () => void
+  ): void {
+    const obj = this.add.graphics({ x: x0, y: y0 }).setDepth(790);
+    if (kind === 'spear') {
+      obj.lineStyle(3, color, 1);
+      obj.beginPath();
+      obj.moveTo(-14, 0);
+      obj.lineTo(14, 0);
+      obj.strokePath();
+      obj.fillStyle(0xd8d2c5, 1);
+      obj.fillTriangle(12, -4, 20, 0, 12, 4);
+    } else {
+      obj.fillStyle(color, 1);
+      obj.lineStyle(1.4, 0x2b1e14, 1);
+      obj.fillCircle(0, 0, 4.5);
+      obj.strokeCircle(0, 0, 4.5);
+    }
+
+    const proxy = { t: 0 };
+    this.tweens.add({
+      targets: proxy,
+      t: 1,
+      duration: 420,
+      ease: 'Quad.easeInOut',
+      onUpdate: () => {
+        const t = proxy.t;
+        const arc = Math.sin(t * Math.PI) * 44;
+        obj.setPosition(Phaser.Math.Linear(x0, x1, t), Phaser.Math.Linear(y0, y1, t) - arc);
+        obj.setAngle(kind === 'spear' ? t * 360 : t * 180);
+      },
+      onComplete: () => {
+        obj.destroy();
+        onArrive?.();
+      },
+    });
+  }
+
+  private redrawPondDryOverlay(): void {
+    const g = this.pondDryOverlay;
+    g.clear();
+    if (this.pondDryLevel <= 0) return;
+
+    const { cx, cy, rx, ry } = this.episode.world.pond;
+    if (this.pondDryLevel < 0.8) {
+      // Receding shoreline mud ring (Stage 2: 4 drinkers)
+      g.lineStyle(14, 0x9b8258, 0.65);
+      g.strokeEllipse(cx, cy, rx * 1.92, ry * 1.85);
+      return;
+    }
+
+    // Fully dried cracked mud basin (Stage 3: Drought!)
+    g.fillStyle(0xa88b5e, 0.94);
+    g.fillEllipse(cx, cy, rx * 2.02, ry * 1.92);
+    g.fillStyle(0x95784d, 0.9);
+    g.fillEllipse(cx, cy, rx * 1.65, ry * 1.52);
+
+    // Cracked mud fissure web
+    g.lineStyle(1.8, 0x5c462a, 0.85);
+    const cracks: Array<[number, number, number, number]> = [
+      [-64, -14, -22, 4],
+      [-22, 4, 18, -18],
+      [18, -18, 62, -6],
+      [-22, 4, -8, 34],
+      [18, -18, 32, 26],
+      [-48, 22, -8, 34],
+      [-8, 34, 46, 22],
+      [-10, -34, 18, -18],
+      [32, 26, 68, 12],
+    ];
+    for (const [x1, y1, x2, y2] of cracks) {
+      g.beginPath();
+      g.moveTo(cx + x1, cy + y1);
+      g.lineTo(cx + x2, cy + y2);
+      g.strokePath();
+    }
+  }
+
+  private drawDynamicWorldProps(t: number): void {
+    const g = this.worldPropsGfx;
+    g.clear();
+
+    const { fallenLog, leftTree, pond, fishBank, campfire } = this.episode.world;
+
+    // 1. Spear stuck in upper-left tree (Branch 1 Stage 2)
+    if (this.spearStuckInTree) {
+      const tx = leftTree.x + 12;
+      const ty = leftTree.y;
+      g.lineStyle(3.2, 0x6b4423, 1);
+      g.beginPath();
+      g.moveTo(tx, ty);
+      g.lineTo(tx + 24, ty - 14);
+      g.strokePath();
+      g.fillStyle(0xd8d2c5, 1);
+      g.lineStyle(1.2, 0x2b1e14, 1);
+      g.fillTriangle(tx - 2, ty - 2, tx + 6, ty + 1, tx + 2, ty + 5);
+    }
+
+    // 2. Slow-burning fire & rising embers on fallen log (Branch 2 Stage 2 -> tree_burning)
+    if (this.fireActiveOnLog) {
+      this.drawFlameCluster(g, fallenLog.cx - 4, fallenLog.cy - 10, t, 1.0);
+    }
+
+    // 3. Celebratory campfire in lower meadow (Victory 1: Warmth)
+    if (this.campfireActive) {
+      // Campfire stones & logs
+      g.fillStyle(0x6e4726, 1);
+      g.lineStyle(1.6, 0x2b1e14, 1);
+      g.fillRoundedRect(campfire.x - 16, campfire.y - 3, 32, 7, 3);
+      g.strokeRoundedRect(campfire.x - 16, campfire.y - 3, 32, 7, 3);
+      this.drawFlameCluster(g, campfire.x, campfire.y - 6, t + 1.2, 1.15);
+    }
+
+    // 4. Fish props (Branch 4: floating -> on bank -> golden roasted with rising steam!)
+    if (this.fishState === 'floating') {
+      const fx = pond.cx + 16;
+      const fy = pond.cy + Math.sin(t * 3) * 2;
+      this.drawFishProp(g, fx, fy, 0x8eb8c9, false, t);
+    } else if (this.fishState === 'bank') {
+      this.drawFishProp(g, fishBank.x, fishBank.y, 0x8eb8c9, false, t);
+    } else if (this.fishState === 'roasted') {
+      this.drawFishProp(g, fishBank.x, fishBank.y, 0xd88836, true, t);
+    }
+  }
+
+  private drawFlameCluster(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    t: number,
+    scale: number
+  ): void {
+    const flicker = Math.sin(t * 14) * 2.5 * scale;
+    const sway = Math.cos(t * 10) * 2 * scale;
+
+    // Warm glow halo
+    g.fillStyle(0xffa438, 0.24);
+    g.fillCircle(x, y - 8 * scale, 26 * scale + flicker * 0.5);
+
+    // Outer orange flame
+    g.fillStyle(0xf26422, 0.94);
+    g.beginPath();
+    g.moveTo(x - 13 * scale, y + 2);
+    g.lineTo(x + sway, y - 28 * scale - flicker);
+    g.lineTo(x + 13 * scale, y + 2);
+    g.closePath();
+    g.fillPath();
+
+    // Inner yellow flame
+    g.fillStyle(0xffdf59, 0.96);
+    g.beginPath();
+    g.moveTo(x - 7 * scale, y + 1);
+    g.lineTo(x - sway * 0.5, y - 18 * scale + flicker * 0.6);
+    g.lineTo(x + 7 * scale, y + 1);
+    g.closePath();
+    g.fillPath();
+
+    // Rising embers & smoke dots
+    for (let i = 0; i < 3; i += 1) {
+      const prog = ((t * 0.9 + i * 0.33) % 1);
+      const ex = x + Math.sin(t * 5 + i * 2) * 10 * scale;
+      const ey = y - 16 * scale - prog * 34 * scale;
+      g.fillStyle(i === 0 ? 0x6b625a : 0xffcf54, (1 - prog) * 0.78);
+      g.fillCircle(ex, ey, (i === 0 ? 4.5 : 2.2) * scale);
+    }
+  }
+
+  private drawFishProp(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    bodyColor: number,
+    roasted: boolean,
+    t: number
+  ): void {
+    g.fillStyle(0x1f1810, 0.25);
+    g.fillEllipse(x, y + 4, 24, 8);
+
+    g.fillStyle(bodyColor, 1);
+    g.lineStyle(1.6, 0x2b1e14, 1);
+    g.fillTriangle(x - 9, y, x - 16, y - 5, x - 16, y + 5);
+    g.strokeTriangle(x - 9, y, x - 16, y - 5, x - 16, y + 5);
+    g.fillEllipse(x, y, 20, 10);
+    g.strokeEllipse(x, y, 20, 10);
+
+    // Grill marks + appetizing rising cooking steam!
+    if (roasted) {
+      g.lineStyle(1.4, 0x5c2d10, 0.9);
+      g.beginPath();
+      g.moveTo(x - 4, y - 3);
+      g.lineTo(x - 2, y + 3);
+      g.moveTo(x + 2, y - 3);
+      g.lineTo(x + 4, y + 3);
+      g.strokePath();
+
+      for (let i = 0; i < 3; i += 1) {
+        const prog = ((t * 0.7 + i * 0.33) % 1);
+        const sx = x - 6 + i * 6 + Math.sin(t * 4 + i) * 3;
+        const sy = y - 8 - prog * 28;
+        g.fillStyle(0xffffff, (1 - prog) * 0.72);
+        g.fillCircle(sx, sy, 3.5 + prog * 3);
+      }
+    }
   }
 
   private etchOntoCaveWall(result: FrameCaptureResult): void {
     const wall = this.episode.world.caveWall;
 
-    // Fade previous etchings slightly into the weathered stone
     for (const prev of this.etchingImages) {
       prev.setAlpha(Math.max(0.14, prev.alpha * 0.42));
     }
@@ -565,14 +1017,13 @@ export class GameScene extends Phaser.Scene {
     if (this.textures.exists(result.wallTextureKey)) {
       const etch = this.add
         .image(wall.centerX, wall.centerY, result.wallTextureKey)
-        .setDisplaySize(96, 96)
+        .setDisplaySize(90, 90)
         .setAngle(Phaser.Math.Between(-3, 3))
         .setAlpha(0);
 
       this.caveWallEtchings.add(etch);
       this.etchingImages.push(etch);
 
-      // Keep at most 4 stacked rock-etchings so wall stays crisp & readable
       while (this.etchingImages.length > 4) {
         const oldest = this.etchingImages.shift();
         oldest?.destroy();
@@ -586,10 +1037,9 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // Charcoal dust puff burst on rock impact
     for (let i = 0; i < 8; i += 1) {
       const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.3;
-      const dist = 20 + Math.random() * 24;
+      const dist = 18 + Math.random() * 22;
       const puff = this.add
         .circle(wall.centerX, wall.centerY, 4 + Math.random() * 3, 0xe8d9b8, 0.72)
         .setDepth(600);
@@ -611,6 +1061,25 @@ export class GameScene extends Phaser.Scene {
     this.isProcessingCapture = false;
     this.targetTimeScale = 1;
     this.worldTimeScale = 1;
+    this.pondDryLevel = 0;
+    this.fireActiveOnLog = false;
+    this.campfireActive = false;
+    this.spearStuckInTree = false;
+    this.fishState = 'none';
+
+    if (this.fishLightningTimer) {
+      this.fishLightningTimer.remove(false);
+      this.fishLightningTimer = null;
+    }
+    if (this.endingDelayTimer) {
+      this.endingDelayTimer.remove(false);
+      this.endingDelayTimer = null;
+    }
+
+    this.pondDryOverlay.clear();
+    this.worldPropsGfx.clear();
+    this.fxLayer.removeAll(true);
+
     this.viewfinderContainer.setVisible(false);
     this.slowMoOverlay.setVisible(false).setAlpha(0);
     this.eraTooltip.close();
@@ -618,6 +1087,7 @@ export class GameScene extends Phaser.Scene {
     this.closeGalleryModal();
     this.hideHintBubble();
     this.snapshotPopup.forceClose();
+    this.endingOverlay.close();
 
     for (const img of this.etchingImages) {
       img.destroy();
@@ -625,8 +1095,8 @@ export class GameScene extends Phaser.Scene {
     this.etchingImages = [];
     this.worldState.reset();
     this.agentAI.reset();
+    this.scheduleTribeAutoSpawn();
 
-    // Subtle parchment flash confirmation
     const flash = this.add.rectangle(195, 422, 390, 844, 0xfaf6ec, 0.32).setDepth(1600);
     this.tweens.add({
       targets: flash,
@@ -637,27 +1107,28 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number): void {
-    // Smoothly interpolate time scale (1.0 normal <-> 0.2 slow-mo while framing)
     this.worldTimeScale += (this.targetTimeScale - this.worldTimeScale) * Math.min(1, deltaMs * 0.015);
     const dt = (deltaMs / 1000) * this.worldTimeScale;
 
-    // Update living caveman NPCs
     this.agentAI.update(dt);
+    this.fxClock += dt;
+    this.drawDynamicWorldProps(this.fxClock);
 
-    // Subtle animated pond ripples around drinking spot & center
+    // Subtle animated pond ripples (disappear if pond is dried out!)
     this.rippleTime += dt;
     this.pondRippleGfx.clear();
-    const r1 = 6 + ((this.rippleTime * 11) % 16);
-    const a1 = Math.max(0, 0.55 - r1 / 26);
-    this.pondRippleGfx.lineStyle(1.3, 0xe8fbff, a1);
-    this.pondRippleGfx.strokeEllipse(228, 396, r1 * 1.9, r1 * 0.8);
+    if (this.pondDryLevel < 0.9) {
+      const r1 = 6 + ((this.rippleTime * 11) % 15);
+      const a1 = Math.max(0, 0.52 - r1 / 25);
+      this.pondRippleGfx.lineStyle(1.3, 0xe8fbff, a1);
+      this.pondRippleGfx.strokeEllipse(230, 418, r1 * 1.8, r1 * 0.75);
 
-    const r2 = 8 + (((this.rippleTime + 0.8) * 9) % 20);
-    const a2 = Math.max(0, 0.32 - r2 / 30);
-    this.pondRippleGfx.lineStyle(1.1, 0xe8fbff, a2);
-    this.pondRippleGfx.strokeEllipse(196, 466, r2 * 2.2, r2 * 0.85);
+      const r2 = 8 + (((this.rippleTime + 0.8) * 9) % 18);
+      const a2 = Math.max(0, 0.3 - r2 / 28);
+      this.pondRippleGfx.lineStyle(1.1, 0xe8fbff, a2);
+      this.pondRippleGfx.strokeEllipse(196, 468, r2 * 2.1, r2 * 0.8);
+    }
 
-    // Gentle viewfinder pulse while holding
     if (this.isCapturingDrag && this.viewfinderContainer.visible) {
       const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.025;
       this.viewfinderContainer.setScale(pulse);

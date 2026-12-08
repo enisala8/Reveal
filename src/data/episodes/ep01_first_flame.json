@@ -9,208 +9,354 @@
     "description": "Nights are freezing and the tribe lives by instinct.",
     "goal": "Goal: Spark their love for the first flame."
   },
-  "phase1Hints": [
-    "Hold and drag anywhere to frame a caveman, then release to etch it onto the cave wall.",
-    "Try capturing the drinker by the pond, the shivering villager, or the spear hunter!",
-    "Tap the 10.000 BC sun-dial to view your era goal, or tap a snapshot to paint faster."
-  ],
   "world": {
     "width": 390,
     "height": 844,
     "playableBounds": {
-      "left": 24,
-      "right": 366,
-      "top": 120,
-      "bottom": 710
+      "left": 20,
+      "right": 370,
+      "top": 106,
+      "bottom": 736
     },
     "caveWall": {
       "x": 244,
-      "y": 118,
+      "y": 144,
       "width": 114,
       "height": 106,
-      "centerX": 301,
-      "centerY": 171
+      "centerX": 300,
+      "centerY": 198
     },
     "pond": {
       "cx": 195,
       "cy": 468,
-      "rx": 124,
-      "ry": 74
+      "rx": 102,
+      "ry": 58
     },
     "fallenLog": {
-      "cx": 114,
-      "cy": 348,
-      "rx": 64,
-      "ry": 34
+      "cx": 112,
+      "cy": 368,
+      "rx": 58,
+      "ry": 30
+    },
+    "leftTree": {
+      "x": 38,
+      "y": 242
+    },
+    "fishBank": {
+      "x": 274,
+      "y": 516
+    },
+    "campfire": {
+      "x": 195,
+      "y": 608
     }
   },
   "npcs": [
     {
-      "id": "drinker",
+      "id": "drinker_1",
       "name": "Grog",
       "role": "water_drinker",
-      "tunic": "ochre",
-      "skin": "warm",
-      "hair": "dark",
-      "beard": true,
-      "x": 248,
-      "y": 402,
+      "sprite": "char_drink",
+      "x": 242,
+      "y": 414,
       "behavior": "drink",
-      "prop": "cup"
+      "facing": "left",
+      "spawnInitial": true
     },
     {
-      "id": "shiverer",
+      "id": "shiver_1",
       "name": "Brrk",
       "role": "shivering_wet",
-      "tunic": "none",
-      "skin": "pale_cold",
-      "hair": "wet_black",
-      "beard": false,
+      "sprite": "char_shiver",
       "x": 128,
-      "y": 524,
+      "y": 508,
       "behavior": "shiver",
-      "prop": "wet"
+      "facing": "right",
+      "spawnInitial": false
     },
     {
-      "id": "spear_top",
+      "id": "spear_1",
       "name": "Krag",
       "role": "spear_hunter",
-      "tunic": "leopard",
-      "skin": "tan",
-      "hair": "dark",
-      "beard": true,
-      "x": 112,
-      "y": 272,
+      "sprite": "char_spear",
+      "x": 106,
+      "y": 276,
       "behavior": "patrol",
-      "prop": "spear",
+      "facing": "right",
+      "spawnInitial": false,
       "waypoints": [
-        { "x": 108, "y": 270 },
-        { "x": 168, "y": 258 },
-        { "x": 135, "y": 292 }
+        { "x": 104, "y": 276 },
+        { "x": 162, "y": 266 },
+        { "x": 134, "y": 298 }
       ]
     },
     {
-      "id": "spear_low",
+      "id": "spear_2",
       "name": "Torg",
       "role": "spear_hunter",
-      "tunic": "ochre_spots",
-      "skin": "warm",
-      "hair": "brown",
-      "beard": true,
-      "x": 76,
-      "y": 544,
+      "sprite": "char_spear",
+      "x": 68,
+      "y": 546,
       "behavior": "patrol",
-      "prop": "spear",
+      "facing": "right",
+      "spawnInitial": false,
       "waypoints": [
-        { "x": 66, "y": 540 },
-        { "x": 102, "y": 576 },
-        { "x": 58, "y": 488 }
+        { "x": 66, "y": 544 },
+        { "x": 92, "y": 584 },
+        { "x": 58, "y": 496 }
       ]
     },
     {
-      "id": "chat_a",
-      "name": "Ugg",
-      "role": "chatting_pair",
-      "tunic": "leopard",
-      "skin": "tan",
-      "hair": "brown",
-      "beard": true,
-      "x": 246,
-      "y": 538,
-      "behavior": "chat",
-      "facing": "right",
-      "prop": "none"
+      "id": "fisher_1",
+      "name": "Peb",
+      "role": "fish_thrower",
+      "sprite": "char_walk",
+      "x": 318,
+      "y": 514,
+      "behavior": "patrol",
+      "facing": "left",
+      "spawnInitial": false,
+      "waypoints": [
+        { "x": 318, "y": 514 },
+        { "x": 302, "y": 532 },
+        { "x": 324, "y": 496 }
+      ]
     },
     {
-      "id": "chat_b",
+      "id": "warm_woman",
       "name": "Lala",
       "role": "chatting_pair",
-      "tunic": "rust",
-      "skin": "warm",
-      "hair": "long_brown",
-      "beard": false,
-      "x": 284,
-      "y": 536,
+      "sprite": "char_woman",
+      "x": 278,
+      "y": 556,
       "behavior": "chat",
       "facing": "left",
-      "prop": "none"
+      "spawnInitial": false
     },
     {
-      "id": "stick_poker",
+      "id": "chat_man",
+      "name": "Ugg",
+      "role": "chatting_pair",
+      "sprite": "char_idle",
+      "x": 244,
+      "y": 558,
+      "behavior": "chat",
+      "facing": "right",
+      "spawnInitial": false
+    },
+    {
+      "id": "log_curious",
       "name": "Zog",
-      "role": "stick_poker",
-      "tunic": "leopard",
-      "skin": "warm",
-      "hair": "dark",
-      "beard": true,
-      "x": 176,
-      "y": 632,
+      "role": "log_observer",
+      "sprite": "char_walk",
+      "x": 164,
+      "y": 326,
       "behavior": "patrol",
-      "prop": "stick",
+      "facing": "left",
+      "spawnInitial": false,
       "waypoints": [
-        { "x": 164, "y": 626 },
-        { "x": 212, "y": 644 },
-        { "x": 148, "y": 656 }
+        { "x": 164, "y": 326 },
+        { "x": 182, "y": 356 },
+        { "x": 146, "y": 318 }
       ]
     },
     {
-      "id": "runner_joy",
+      "id": "meadow_1",
       "name": "Pip",
-      "role": "cheerful_runner",
-      "tunic": "rust",
-      "skin": "warm",
-      "hair": "brown",
-      "beard": false,
-      "x": 298,
-      "y": 640,
-      "behavior": "wave_run",
-      "prop": "none",
+      "role": "wandering_villager",
+      "sprite": "char_woman",
+      "x": 286,
+      "y": 644,
+      "behavior": "patrol",
+      "facing": "left",
+      "spawnInitial": false,
       "waypoints": [
-        { "x": 304, "y": 640 },
-        { "x": 262, "y": 668 },
-        { "x": 324, "y": 598 }
+        { "x": 286, "y": 644 },
+        { "x": 238, "y": 668 },
+        { "x": 308, "y": 612 }
       ]
     },
     {
-      "id": "walker_blue",
+      "id": "meadow_2",
       "name": "Nok",
       "role": "wandering_villager",
-      "tunic": "teal",
-      "skin": "tan",
-      "hair": "dark",
-      "beard": false,
-      "x": 244,
-      "y": 674,
+      "sprite": "char_idle",
+      "x": 164,
+      "y": 632,
       "behavior": "patrol",
-      "prop": "staff",
+      "facing": "right",
+      "spawnInitial": false,
       "waypoints": [
-        { "x": 236, "y": 674 },
-        { "x": 196, "y": 692 },
-        { "x": 274, "y": 686 }
+        { "x": 164, "y": 632 },
+        { "x": 212, "y": 654 },
+        { "x": 138, "y": 662 }
       ]
     },
     {
       "id": "cave_elder",
       "name": "Oog",
       "role": "cave_observer",
-      "tunic": "ochre",
-      "skin": "warm",
-      "hair": "dark",
-      "beard": true,
-      "x": 208,
-      "y": 234,
+      "sprite": "char_idle",
+      "x": 204,
+      "y": 248,
       "behavior": "patrol",
-      "prop": "none",
+      "facing": "right",
+      "spawnInitial": false,
       "waypoints": [
-        { "x": 202, "y": 232 },
-        { "x": 258, "y": 278 },
-        { "x": 294, "y": 292 }
+        { "x": 204, "y": 248 },
+        { "x": 246, "y": 282 },
+        { "x": 220, "y": 260 }
       ]
     }
   ],
   "initialFlags": {
+    "tribe_spawned": false,
     "tree_burning": false,
+    "spear_in_tree": false,
+    "fish_floating": false,
+    "fish_on_bank": false,
+    "fish_roasted": false,
     "pond_dried": false,
-    "fire_discovered": false
+    "fire_extinguished": false
+  },
+  "branches": {
+    "spear_chaos": {
+      "id": "spear_chaos",
+      "name": "Spear / Chaos",
+      "triggerTags": ["spear_hunter", "spear_in_tree"],
+      "endingId": "chaos",
+      "stages": {
+        "1": {
+          "caption": "Sharp stick technology is really taking off!",
+          "setFlags": {}
+        },
+        "2": {
+          "caption": "Bullseye! Now everyone wants to throw pointy things.",
+          "setFlags": { "spear_in_tree": true }
+        },
+        "3": {
+          "caption": "Uh oh... nobody invented safety regulations yet!",
+          "setFlags": {}
+        }
+      }
+    },
+    "lightning_fear": {
+      "id": "lightning_fear",
+      "name": "Lightning / Fear",
+      "triggerTags": ["fallen_log", "log_observer", "burning_log"],
+      "endingId": "pyrophobia",
+      "stages": {
+        "1": {
+          "caption": "A dry fallen log under an awfully moody sky...",
+          "setFlags": {}
+        },
+        "2": {
+          "caption": "ZAP! The sky just delivered humanity's first spark!",
+          "setFlags": { "tree_burning": true }
+        },
+        "3": {
+          "caption": "Too close! Curiosity just met third-degree regret.",
+          "setFlags": { "fire_extinguished": true }
+        }
+      }
+    },
+    "wet_warmth": {
+      "id": "wet_warmth",
+      "name": "Wet / Warmth",
+      "triggerTags": ["shivering_wet"],
+      "endingId": "warmth",
+      "crossroadFlag": "tree_burning",
+      "stages": {
+        "1": {
+          "caption": "Splash! Somebody just discovered cold water is cold.",
+          "setFlags": {}
+        },
+        "2": {
+          "caption": "He's freezing! If only there were something warm nearby...",
+          "setFlags": {}
+        },
+        "3": {
+          "caption": "Wait—fire feels AMAZING when you're freezing wet!",
+          "setFlags": {}
+        }
+      }
+    },
+    "fish_cooking": {
+      "id": "fish_cooking",
+      "name": "Fish / Cooking",
+      "triggerTags": ["fish_thrower", "pond_fish", "fish_bank", "roasted_fish"],
+      "endingId": "feast",
+      "stages": {
+        "1": {
+          "caption": "Nice aim! A stunned fish floats right to the surface.",
+          "setFlags": { "fish_floating": true }
+        },
+        "2": {
+          "caption": "Fresh catch on the bank... wait, why is the sky rumbling?",
+          "setFlags": { "fish_on_bank": true }
+        },
+        "3": {
+          "caption": "Lightning-seared fillet! Humanity just invented BBQ!",
+          "setFlags": { "fish_roasted": true }
+        }
+      }
+    },
+    "water_drought": {
+      "id": "water_drought",
+      "name": "Water / Drought",
+      "triggerTags": ["water_drinker"],
+      "endingId": "drought",
+      "stages": {
+        "1": {
+          "caption": "Did you want to remind them to drink 2 liters of water a day?",
+          "setFlags": {}
+        },
+        "2": {
+          "caption": "Hydration is trending! Four villagers are chugging the pond.",
+          "setFlags": {}
+        },
+        "3": {
+          "caption": "Eight drinkers at once?! The pond just turned into cracked mud!",
+          "setFlags": { "pond_dried": true }
+        }
+      }
+    }
+  },
+  "endings": {
+    "warmth": {
+      "id": "warmth",
+      "type": "victory",
+      "label": "VICTORY 1 OF 2",
+      "title": "FIRST FLAME: WARMTH",
+      "epilogue": "Seeing the shivering villager dry off by the burning log, the tribe falls in love with fire's warmth and builds humanity's very first campfire!"
+    },
+    "feast": {
+      "id": "feast",
+      "type": "victory",
+      "label": "VICTORY 2 OF 2",
+      "title": "FIRST FLAME: FEAST",
+      "epilogue": "One bite of lightning-roasted fish changes history forever. The tribe embraces fire as the heart of every prehistoric feast!"
+    },
+    "chaos": {
+      "id": "chaos",
+      "type": "bad",
+      "label": "BAD ENDING 1 OF 3",
+      "title": "SPEAR CHAOS",
+      "epilogue": "Sharp sticks went viral a little too fast. Instead of discovering fire, the tribe invented prehistoric chaos."
+    },
+    "pyrophobia": {
+      "id": "pyrophobia",
+      "type": "bad",
+      "label": "BAD ENDING 2 OF 3",
+      "title": "PYROPHOBIA",
+      "epilogue": "Panicked by the burn, the tribe doused the flames with pond water and swore off fire for another ten thousand years."
+    },
+    "drought": {
+      "id": "drought",
+      "type": "bad",
+      "label": "BAD ENDING 3 OF 3",
+      "title": "THE GREAT DROUGHT",
+      "epilogue": "Viral hydration drained the entire valley dry. Turns out you really can overdo the 8-glasses-a-day trend."
+    }
   }
 }

@@ -16,22 +16,22 @@ export class DynamicHUD {
     this.container = scene.add.container(0, 0);
     this.container.setDepth(1000);
 
-    // 1. Top-Left Hand-Painted Painted / Death Parchment Badge
-    const badgeImg = scene.add.image(82, 50, 'hud_badge').setDisplaySize(148, 81);
+    // 1. Top-Left Painted / Death Badge (~10% more compact for breathing room)
+    const badgeImg = scene.add.image(74, 44, 'hud_badge').setDisplaySize(134, 73);
 
     this.paintedText = scene.add
-      .text(75, 39, 'Painted: 0', {
+      .text(68, 34, 'Painted: 0', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '13.5px',
+        fontSize: '12.5px',
         fontStyle: '800',
         color: '#2b1e14',
       })
       .setOrigin(0, 0.5);
 
     this.deathText = scene.add
-      .text(75, 60, 'Death: 0', {
+      .text(68, 53, 'Death: 0', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '13.5px',
+        fontSize: '12.5px',
         fontStyle: '800',
         color: '#2b1e14',
       })
@@ -39,20 +39,20 @@ export class DynamicHUD {
 
     this.container.add([badgeImg, this.paintedText, this.deathText]);
 
-    // 2. Top-Center 10.000 BC Circular Carved Stone Sun-Dial (toggles Era Tooltip)
-    this.sundialContainer = scene.add.container(195, 56);
-    const dialImg = scene.add.image(0, 0, 'hud_sundial').setDisplaySize(96, 100);
+    // 2. Top-Center 10.000 BC Circular Carved Stone Sun-Dial (~10% more compact)
+    this.sundialContainer = scene.add.container(195, 50);
+    const dialImg = scene.add.image(0, 0, 'hud_sundial').setDisplaySize(86, 90);
     const dialLabel = scene.add
-      .text(0, 32, eraDate, {
+      .text(0, 29, eraDate, {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '11.5px',
+        fontSize: '10.5px',
         fontStyle: '700',
         color: '#2b1e14',
       })
       .setOrigin(0.5);
 
     this.sundialContainer.add([dialImg, dialLabel]);
-    this.sundialContainer.setSize(96, 98);
+    this.sundialContainer.setSize(88, 90);
     this.sundialContainer.setInteractive({ useHandCursor: true });
 
     this.sundialContainer.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -65,7 +65,7 @@ export class DynamicHUD {
 
     this.container.add(this.sundialContainer);
 
-    // Gentle pulse once at level start (per GDD Section 4B)
+    // Gentle pulse once at level start
     scene.time.delayedCall(600, () => {
       scene.tweens.add({
         targets: this.sundialContainer,
@@ -76,25 +76,24 @@ export class DynamicHUD {
       });
     });
 
-    // 3. Bottom Hand-Painted Wooden Parchment Bar + 4 Sculpted Stone/Wood Icon Buttons
-    const barBg = scene.add.image(195, 788, 'hud_bottom_bar').setDisplaySize(382, 114);
+    // 3. Bottom Parchment Bar (~10% shorter for more playable space) + 4 Stone/Wood Buttons
+    const barBg = scene.add.image(195, 795, 'hud_bottom_bar').setDisplaySize(376, 98);
     this.container.add(barBg);
 
-    const btnY = 788;
-    this.settingsBtn = this.makeBarButton(66, btnY, 'btn_settings', () => {
+    const btnY = 795;
+    this.settingsBtn = this.makeBarButton(68, btnY, 'btn_settings', () => {
       eventBus.emit('hud:toggle-settings');
     });
-    this.makeBarButton(152, btnY, 'btn_restart', () => {
+    this.makeBarButton(153, btnY, 'btn_restart', () => {
       eventBus.emit('hud:restart');
     });
     this.makeBarButton(238, btnY, 'btn_hint', () => {
       eventBus.emit('hud:hint');
     });
-    this.makeBarButton(324, btnY, 'btn_gallery', () => {
+    this.makeBarButton(323, btnY, 'btn_gallery', () => {
       eventBus.emit('hud:gallery');
     });
 
-    // Live counter updates
     eventBus.on('hud:stats-changed', ({ painted, deaths }) => {
       this.updateStats(painted, deaths);
     });
@@ -106,7 +105,7 @@ export class DynamicHUD {
     textureKey: string,
     onPress: () => void
   ): Phaser.GameObjects.Image {
-    const btn = this.scene.add.image(x, y, textureKey).setDisplaySize(68, 68);
+    const btn = this.scene.add.image(x, y, textureKey).setDisplaySize(60, 60);
     btn.setInteractive({ useHandCursor: true });
     btn.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       pointer.event?.stopPropagation();
@@ -133,11 +132,12 @@ export class DynamicHUD {
 
   setSettingsActive(active: boolean): void {
     this.settingsBtn.setTexture(active ? 'btn_settings_active' : 'btn_settings');
-    this.settingsBtn.setDisplaySize(active ? 74 : 68, active ? 74 : 68);
+    this.settingsBtn.setDisplaySize(active ? 66 : 60, active ? 66 : 60);
   }
 
   updateStats(painted: number, deaths: number): void {
     const changedPainted = this.paintedText.text !== `Painted: ${painted}`;
+    const changedDeath = this.deathText.text !== `Death: ${deaths}`;
     this.paintedText.setText(`Painted: ${painted}`);
     this.deathText.setText(`Death: ${deaths}`);
 
@@ -151,11 +151,24 @@ export class DynamicHUD {
         ease: 'Back.easeOut',
       });
     }
+    if (changedDeath && deaths > 0) {
+      this.deathText.setColor('#a62a21');
+      this.scene.tweens.killTweensOf(this.deathText);
+      this.deathText.setScale(1.22);
+      this.scene.tweens.add({
+        targets: this.deathText,
+        scale: 1,
+        duration: 240,
+        ease: 'Back.easeOut',
+      });
+    } else if (deaths === 0) {
+      this.deathText.setColor('#2b1e14');
+    }
   }
 
   isPointInHUD(x: number, y: number): boolean {
-    if (y >= 730) return true;
-    if (y <= 108 && x <= 254) return true;
+    if (y >= 742) return true;
+    if (y <= 96 && x <= 246) return true;
     return false;
   }
 

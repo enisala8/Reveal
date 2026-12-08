@@ -18,7 +18,7 @@ export class SettingsDrawer {
   private toggles: Record<keyof SettingsState, { knob: Phaser.GameObjects.Container; label: Phaser.GameObjects.Text; track: Phaser.GameObjects.Graphics }> = {} as never;
   public isOpen = false;
   private onToggleChanged?: (open: boolean) => void;
-  private openY = 516;
+  private openY = 524;
   private closedY = 860;
 
   constructor(scene: Phaser.Scene, onToggleChanged?: (open: boolean) => void) {
