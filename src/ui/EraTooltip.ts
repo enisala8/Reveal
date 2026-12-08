@@ -14,7 +14,7 @@ export class EraTooltip {
 
   constructor(scene: Phaser.Scene, tooltip: EpisodeConfig['tooltip']) {
     this.scene = scene;
-    this.container = scene.add.container(195, 68);
+    this.container = scene.add.container(195, 102);
     this.container.setDepth(1200);
     this.container.setVisible(false);
     this.container.setAlpha(0);
@@ -80,13 +80,13 @@ export class EraTooltip {
     this.cancelTimer();
     this.container.setVisible(true);
     this.container.setScale(0.93);
-    this.container.setY(62);
+    this.container.setY(96);
     this.scene.tweens.killTweensOf(this.container);
     this.scene.tweens.add({
       targets: this.container,
       alpha: 1,
       scale: 1,
-      y: 68,
+      y: 102,
       duration: 180,
       ease: 'Back.easeOut',
     });
@@ -105,7 +105,7 @@ export class EraTooltip {
       targets: this.container,
       alpha: 0,
       scale: 0.94,
-      y: 62,
+      y: 96,
       duration: 140,
       ease: 'Quad.easeIn',
       onComplete: () => {

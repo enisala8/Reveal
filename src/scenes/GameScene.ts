@@ -35,9 +35,12 @@ export class GameScene extends Phaser.Scene {
   private pondDryOverlay!: Phaser.GameObjects.Graphics;
   private pondRippleGfx!: Phaser.GameObjects.Graphics;
   private worldPropsGfx!: Phaser.GameObjects.Graphics;
+  private wildlifeGfx!: Phaser.GameObjects.Graphics;
   private fxLayer!: Phaser.GameObjects.Container;
   private rippleTime = 0;
   private fxClock = 0;
+  private birdX = -30;
+  private birdY = 148;
   private pondDryLevel = 0; // 0 = full water, 0.35 = receding, 1 = cracked dry mud
   private fireActiveOnLog = false;
   private campfireActive = false;
@@ -91,9 +94,11 @@ export class GameScene extends Phaser.Scene {
     // 3. Cave Wall Etchings Container (upper-right sandstone alcove)
     this.caveWallEtchings = this.add.container(0, 0).setDepth(30);
 
-    // 4. World Branch Props (Spear in tree, fish, fire flames, campfire, steam)
+    // 4. World Branch Props (Berries, Spear in tree, fish, fire flames, campfire, steam)
     this.worldPropsGfx = this.add.graphics().setDepth(520);
+    this.wildlifeGfx = this.add.graphics().setDepth(770);
     this.fxLayer = this.add.container(0, 0).setDepth(780);
+    this.drawTreeBerries();
 
     // 5. Caveman Tribe (starts with 1 drinker; spawns remaining 10 on first capture or after 4s)
     this.agentAI = new AgentAI(this, this.episode);
@@ -131,6 +136,25 @@ export class GameScene extends Phaser.Scene {
       for (const unsub of this.unsubscribers) unsub();
       this.unsubscribers = [];
     });
+  }
+
+  private drawTreeBerries(): void {
+    // Visible red & golden berries hanging on the 3 foraging trees
+    const berryGfx = this.add.graphics().setDepth(40);
+    const clusters: Array<[number, number, number]> = [
+      // Upper-left tree canopy
+      [34, 186, 0xd84638], [46, 198, 0xf2b949], [62, 188, 0xd84638], [54, 206, 0xd84638], [26, 204, 0xf2b949],
+      // Bottom-left tree canopy
+      [18, 594, 0xd84638], [32, 586, 0xf2b949], [28, 606, 0xd84638],
+      // Bottom-right tree canopy
+      [358, 598, 0xd84638], [370, 588, 0xf2b949], [366, 610, 0xd84638],
+    ];
+    for (const [bx, by, col] of clusters) {
+      berryGfx.fillStyle(col, 1);
+      berryGfx.lineStyle(1.1, 0x2b1e14, 0.9);
+      berryGfx.fillCircle(bx, by, 3);
+      berryGfx.strokeCircle(bx, by, 3);
+    }
   }
 
   private scheduleTribeAutoSpawn(): void {
@@ -1007,31 +1031,83 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private drawAmbientWildlife(t: number, dt: number): void {
+    const g = this.wildlifeGfx;
+    g.clear();
+
+    // 2 delicate flapping butterflies drifting over wildflowers & pond
+    const butterflies = [
+      { cx: 148, cy: 482, rx: 56, ry: 28, speed: 0.55, offset: 0, color: 0xf6d35b },
+      { cx: 268, cy: 588, rx: 46, ry: 24, speed: -0.62, offset: 2.1, color: 0xf4978e },
+    ];
+    for (const b of butterflies) {
+      const bx = b.cx + Math.cos(t * b.speed + b.offset) * b.rx;
+      const by = b.cy + Math.sin(t * b.speed * 1.4 + b.offset) * b.ry;
+      const flap = Math.abs(Math.sin(t * 15 + b.offset));
+      g.fillStyle(b.color, 0.92);
+      g.fillEllipse(bx - 2.4, by - 1, 3.8 * (0.35 + flap * 0.65), 2.8);
+      g.fillEllipse(bx + 2.4, by - 1, 3.8 * (0.35 + flap * 0.65), 2.8);
+      g.fillStyle(0x2b1e14, 0.9);
+      g.fillRect(bx - 0.5, by - 2, 1, 3);
+    }
+
+    // Occasional bird gliding peacefully across the upper forest canopy
+    this.birdX += 34 * dt;
+    if (this.birdX > 440) {
+      this.birdX = -60 - Math.random() * 140;
+      this.birdY = 122 + Math.random() * 48;
+    }
+    if (this.birdX > -16 && this.birdX < 406) {
+      const wing = Math.sin(t * 9) * 3.5;
+      const by = this.birdY + Math.sin(t * 2.5) * 4;
+      g.lineStyle(1.6, 0x3b2d22, 0.72);
+      g.beginPath();
+      g.moveTo(this.birdX - 7, by - wing);
+      g.lineTo(this.birdX, by);
+      g.lineTo(this.birdX + 7, by - wing);
+      g.strokePath();
+    }
+  }
+
   private etchOntoCaveWall(result: FrameCaptureResult): void {
     const wall = this.episode.world.caveWall;
 
+    // Fade previous etchings slightly so the newest painting stands out boldly
     for (const prev of this.etchingImages) {
-      prev.setAlpha(Math.max(0.14, prev.alpha * 0.42));
+      prev.setAlpha(Math.max(0.1, prev.alpha * 0.3));
     }
 
     if (this.textures.exists(result.wallTextureKey)) {
+      // 0.5s warm golden-cream reveal glow behind the new cave painting
+      const revealGlow = this.add
+        .circle(wall.centerX, wall.centerY, 54, 0xfff1c4, 0.72)
+        .setDepth(28);
+      this.tweens.add({
+        targets: revealGlow,
+        scale: 1.32,
+        alpha: 0,
+        duration: 500,
+        ease: 'Quad.easeOut',
+        onComplete: () => revealGlow.destroy(),
+      });
+
       const etch = this.add
         .image(wall.centerX, wall.centerY, result.wallTextureKey)
-        .setDisplaySize(90, 90)
-        .setAngle(Phaser.Math.Between(-3, 3))
+        .setDisplaySize(96, 96)
+        .setAngle(Phaser.Math.Between(-2, 2))
         .setAlpha(0);
 
       this.caveWallEtchings.add(etch);
       this.etchingImages.push(etch);
 
-      while (this.etchingImages.length > 4) {
+      while (this.etchingImages.length > 3) {
         const oldest = this.etchingImages.shift();
         oldest?.destroy();
       }
 
       this.tweens.add({
         targets: etch,
-        alpha: 0.92,
+        alpha: 0.98,
         duration: 240,
         ease: 'Quad.easeOut',
       });
@@ -1113,6 +1189,7 @@ export class GameScene extends Phaser.Scene {
     this.agentAI.update(dt);
     this.fxClock += dt;
     this.drawDynamicWorldProps(this.fxClock);
+    this.drawAmbientWildlife(this.fxClock, dt);
 
     // Subtle animated pond ripples (disappear if pond is dried out!)
     this.rippleTime += dt;

@@ -7,17 +7,18 @@ import { THEME } from './theme';
 type ActionIconId = 'settings' | 'restart' | 'hint' | 'gallery';
 
 /**
- * Unified Minimalist Archive In-Game HUD:
- * - Compact cream-and-brass top-left Painted/Death badge
- * - Compact cream-and-brass top-center 10.000 BC pill badge
- * - Floating cream capsule bottom bar with 4 borderless thin-line icons
+ * Hybrid In-Game HUD:
+ * - Restored hand-painted stone/parchment top-left Painter badge (`hud_badge`)
+ *   and top-center circular stone `10.000 BC` sun-dial (`hud_sundial`)
+ * - Sleek floating Minimalist Archive cream capsule bottom bar (`#FAF6EE`)
+ *   with crisp thin-line icons and a clean SVG Restart icon (`icon_restart_svg`).
  */
 export class DynamicHUD {
   private scene: Phaser.Scene;
   public readonly container: Phaser.GameObjects.Container;
   private paintedText: Phaser.GameObjects.Text;
   private deathText: Phaser.GameObjects.Text;
-  private eraPillContainer: Phaser.GameObjects.Container;
+  private sundialContainer: Phaser.GameObjects.Container;
   private settingsIconGfx!: Phaser.GameObjects.Graphics;
   private settingsActiveHalo!: Phaser.GameObjects.Arc;
   private settingsLabel!: Phaser.GameObjects.Text;
@@ -27,97 +28,59 @@ export class DynamicHUD {
     this.container = scene.add.container(0, 0);
     this.container.setDepth(1000);
 
-    // 1. Top-Left Minimalist Archive Stat Badge (compact ~122x48)
-    const badgeGfx = scene.add.graphics();
-    badgeGfx.fillStyle(THEME.shadow, 0.16);
-    badgeGfx.fillRoundedRect(14, 17, 122, 48, THEME.radius.pill);
-    badgeGfx.fillStyle(THEME.bgCard, 0.94);
-    badgeGfx.lineStyle(THEME.borderWidth, THEME.border, 1);
-    badgeGfx.fillRoundedRect(14, 14, 122, 48, THEME.radius.pill);
-    badgeGfx.strokeRoundedRect(14, 14, 122, 48, THEME.radius.pill);
-
-    // Subtle secondary emblem circle + minimal brush/spark stroke icon
-    badgeGfx.fillStyle(THEME.bgSecondary, 1);
-    badgeGfx.fillCircle(36, 38, 14);
-    badgeGfx.lineStyle(1.7, THEME.accentGold, 1);
-    badgeGfx.beginPath();
-    badgeGfx.moveTo(31, 43);
-    badgeGfx.lineTo(40, 34);
-    badgeGfx.strokePath();
-    badgeGfx.fillStyle(THEME.inkPrimary, 1);
-    badgeGfx.fillCircle(41.5, 32.5, 2.3);
+    // 1. Restored Top-Left Hand-Painted Stone/Parchment Painter Badge
+    const badgeImg = scene.add.image(74, 44, 'hud_badge').setDisplaySize(134, 73);
 
     this.paintedText = scene.add
-      .text(58, 29, 'Painted: 0', {
+      .text(68, 34, 'Painted: 0', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '11.5px',
+        fontSize: '12.5px',
         fontStyle: '800',
-        color: THEME.css.inkPrimary,
+        color: '#2b1e14',
       })
       .setOrigin(0, 0.5);
 
     this.deathText = scene.add
-      .text(58, 47, 'Death: 0', {
+      .text(68, 53, 'Death: 0', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '11.5px',
-        fontStyle: '700',
-        color: THEME.css.inkMuted,
+        fontSize: '12.5px',
+        fontStyle: '800',
+        color: '#2b1e14',
       })
       .setOrigin(0, 0.5);
 
-    this.container.add([badgeGfx, this.paintedText, this.deathText]);
+    this.container.add([badgeImg, this.paintedText, this.deathText]);
 
-    // 2. Top-Center Compact Cream & Brass Era Pill (`10.000 BC`)
-    this.eraPillContainer = scene.add.container(204, 38);
-    const pillW = 108;
-    const pillH = 38;
-    const pillGfx = scene.add.graphics();
-    pillGfx.fillStyle(THEME.shadow, 0.16);
-    pillGfx.fillRoundedRect(-pillW / 2, -pillH / 2 + 3, pillW, pillH, 19);
-    pillGfx.fillStyle(THEME.bgCard, 0.95);
-    pillGfx.lineStyle(THEME.borderWidth, THEME.accentGold, 0.9);
-    pillGfx.fillRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 19);
-    pillGfx.strokeRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 19);
-
-    // Thin-line sun icon in antique gold
-    const sx = -35;
-    pillGfx.lineStyle(1.6, THEME.accentGold, 1);
-    pillGfx.strokeCircle(sx, 0, 5.2);
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2;
-      pillGfx.beginPath();
-      pillGfx.moveTo(sx + Math.cos(a) * 7.5, Math.sin(a) * 7.5);
-      pillGfx.lineTo(sx + Math.cos(a) * 10, Math.sin(a) * 10);
-      pillGfx.strokePath();
-    }
-
-    const eraLabel = scene.add
-      .text(10, 0, eraDate, {
+    // 2. Restored Top-Center Circular Carved Stone Sun-Dial (`10.000 BC`)
+    this.sundialContainer = scene.add.container(195, 50);
+    const dialImg = scene.add.image(0, 0, 'hud_sundial').setDisplaySize(86, 90);
+    const dialLabel = scene.add
+      .text(0, 29, eraDate, {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '12px',
-        fontStyle: '600',
-        color: THEME.css.inkPrimary,
+        fontSize: '10.5px',
+        fontStyle: '700',
+        color: '#2b1e14',
       })
       .setOrigin(0.5);
 
-    this.eraPillContainer.add([pillGfx, eraLabel]);
-    this.eraPillContainer.setSize(pillW, pillH);
-    this.eraPillContainer.setInteractive({ useHandCursor: true });
+    this.sundialContainer.add([dialImg, dialLabel]);
+    this.sundialContainer.setSize(88, 90);
+    this.sundialContainer.setInteractive({ useHandCursor: true });
 
-    this.eraPillContainer.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    this.sundialContainer.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       pointer.event?.stopPropagation();
       audioManager.playTap();
       hapticsManager.light();
-      this.bounce(this.eraPillContainer);
+      this.bounce(this.sundialContainer);
       eventBus.emit('hud:toggle-tooltip');
     });
 
-    this.container.add(this.eraPillContainer);
+    this.container.add(this.sundialContainer);
 
     // Gentle pulse once at level start
     scene.time.delayedCall(600, () => {
       scene.tweens.add({
-        targets: this.eraPillContainer,
+        targets: this.sundialContainer,
         scale: 1.06,
         duration: 420,
         yoyo: true,
@@ -125,7 +88,7 @@ export class DynamicHUD {
       });
     });
 
-    // 3. Bottom Floating Cream Capsule Bar (4 borderless thin-line icons)
+    // 3. Sleek Floating Minimalist Archive Cream Capsule Bottom Bar
     const barW = 304;
     const barH = 56;
     const barY = 798;
@@ -138,7 +101,12 @@ export class DynamicHUD {
     barGfx.strokeRoundedRect(195 - barW / 2, barY - barH / 2, barW, barH, THEME.radius.full);
     this.container.add(barGfx);
 
-    const actions: Array<{ id: ActionIconId; label: string; x: number; event: 'hud:toggle-settings' | 'hud:restart' | 'hud:hint' | 'hud:gallery' }> = [
+    const actions: Array<{
+      id: ActionIconId;
+      label: string;
+      x: number;
+      event: 'hud:toggle-settings' | 'hud:restart' | 'hud:hint' | 'hud:gallery';
+    }> = [
       { id: 'settings', label: 'Settings', x: 84, event: 'hud:toggle-settings' },
       { id: 'restart', label: 'Restart', x: 158, event: 'hud:restart' },
       { id: 'hint', label: 'Hint', x: 232, event: 'hud:hint' },
@@ -164,10 +132,7 @@ export class DynamicHUD {
     onPress: () => void
   ): void {
     const btn = this.scene.add.container(x, y);
-
     const halo = this.scene.add.circle(0, -4, 18, THEME.bgSecondary, 0);
-    const gfx = this.scene.add.graphics();
-    this.drawThinIcon(gfx, id, id === 'hint' ? THEME.accentGold : THEME.inkPrimary);
 
     const lbl = this.scene.add
       .text(0, 17, label, {
@@ -178,13 +143,21 @@ export class DynamicHUD {
       })
       .setOrigin(0.5);
 
-    if (id === 'settings') {
-      this.settingsIconGfx = gfx;
-      this.settingsActiveHalo = halo;
-      this.settingsLabel = lbl;
+    if (id === 'restart') {
+      // Crisp, complete SVG circular refresh arrow icon
+      const svgImg = this.scene.add.image(0, -5, 'icon_restart_svg').setDisplaySize(22, 22);
+      btn.add([halo, svgImg, lbl]);
+    } else {
+      const gfx = this.scene.add.graphics();
+      this.drawThinIcon(gfx, id, id === 'hint' ? THEME.accentGold : THEME.inkPrimary);
+      if (id === 'settings') {
+        this.settingsIconGfx = gfx;
+        this.settingsActiveHalo = halo;
+        this.settingsLabel = lbl;
+      }
+      btn.add([halo, gfx, lbl]);
     }
 
-    btn.add([halo, gfx, lbl]);
     btn.setSize(62, 50);
     btn.setInteractive({ useHandCursor: true });
 
@@ -199,7 +172,11 @@ export class DynamicHUD {
     this.container.add(btn);
   }
 
-  private drawThinIcon(g: Phaser.GameObjects.Graphics, id: ActionIconId, color: number): void {
+  private drawThinIcon(
+    g: Phaser.GameObjects.Graphics,
+    id: 'settings' | 'hint' | 'gallery',
+    color: number
+  ): void {
     g.clear();
     g.lineStyle(1.8, color, 1);
     const cy = -5;
@@ -214,15 +191,6 @@ export class DynamicHUD {
         g.lineTo(Math.cos(a) * 11.4, cy + Math.sin(a) * 11.4);
         g.strokePath();
       }
-    } else if (id === 'restart') {
-      g.beginPath();
-      g.arc(0, cy, 9, -Math.PI * 0.6, Math.PI * 0.95);
-      g.strokePath();
-      g.beginPath();
-      g.moveTo(-4, cy - 12);
-      g.lineTo(1, cy - 8.5);
-      g.lineTo(-4, cy - 5);
-      g.strokePath();
     } else if (id === 'hint') {
       g.beginPath();
       g.arc(0, cy - 2, 7, Math.PI * 0.78, Math.PI * 0.22, false);
@@ -297,13 +265,13 @@ export class DynamicHUD {
         ease: 'Back.easeOut',
       });
     } else if (deaths === 0) {
-      this.deathText.setColor(THEME.css.inkMuted);
+      this.deathText.setColor('#2b1e14');
     }
   }
 
   isPointInHUD(x: number, y: number): boolean {
     if (y >= 760) return true;
-    if (y <= 70 && x <= 264) return true;
+    if (y <= 96 && x <= 246) return true;
     return false;
   }
 
