@@ -29,20 +29,29 @@ Instead of a modern TV screen, the player shapes human history across eras by fr
   3. **Lower Meadow:** Open grassy clearing for walking, stick/spear throwing, and crowd movement.
   4. **Upper-Right:** Prominent rocky cave wall serving as the live broadcast screen.
 
-## 4. UI / UX Specification (Two-Layer Theme System)
-### A. Meta Menus (Timeless Minimalist Archive)
+## 4. UI / UX Specification (Unified Minimalist Archive UI)
+All UI surfaces across the entire game (`Era Selection`, in-game top HUD badges, floating bottom action pill, slide-up Settings Drawer, `10.000 BC` Era Tooltip, Snapshot Caption Card, Smart Hint Bubble, Gallery Modal, and Ending Overlays) share a **single unified Minimalist Archive UI theme** matching `docs/references/ref_era_menu.png`:
+
+### Design Tokens (`src/ui/theme.ts`)
+- **Card / Panel Surface:** `#FAF6EE` (slightly translucent with soft ambient shadow on floating in-game bars)
+- **Secondary Surface:** `#EAE2D3`
+- **Border & Radii:** `1.5px solid #D4C7B4`, corner radius `14px–16px` (floating pill `28px`)
+- **Active / Accent Color:** Muted antique brass gold `#C89B4B` (active buttons, Play, Victory badges)
+- **Typography & Icons:** Deep espresso `#2D241E`, muted taupe subtext `#6E5F4E`, crisp thin-line minimalist icons
+
+### A. Meta Menus (Era Selection & Archive)
 - Reference: `docs/references/ref_era_menu.png`
-- Soft warm cream-parchment background, uncluttered spacing.
+- Warm cream `#FAF6EE` background, uncluttered spacing.
 - Rotating antique brass/stone circular time-wheel dial (`10.000 BC`, `3.000 BC`, `1200 AD`, `1800 AD`, `1920 AD`, `2000 AD`).
 - 3-column episode card grid (unlocked card in full color; locked eras as muted monochrome relief icons).
 - Clean bottom navigation bar: `Episodes`, `Missions`, `Shop`, `Gallery`.
 
-### B. In-Game HUD (Dynamic per Era — Ep. 1: Prehistoric)
-- **Top-Left Badge:** Stone-and-parchment card with purple-beret caveman painter portrait + live counters (`Painted: X`, `Death: Y`).
-- **Top-Center Era Badge:** Circular carved stone sun-dial showing `10.000 BC`.
-  - **Tap Interaction (`ref_era_tooltip.png`):** Opens a **minimalist, borderless, soft off-white translucent speech bubble** directly below the sun-dial (tiny upward pointer, subtle shadow, NO heavy frame or ornaments). Displays short era lore + spoiler-free goal (e.g., *"THE COLD DAWN — Nights are freezing and the tribe lives by instinct. Goal: Spark their love for the first flame."*). Auto-fades after 4.5s or dismisses immediately on tap anywhere. Pulses gently once at level start.
-- **Bottom Action Bar:** Cream parchment bar framed in wood with 4 carved stone/wood icons: `Settings`, `Restart`, `Hint (Lightbulb)`, `Gallery`.
-  - **Settings Drawer (`ref_settings_drawer.png`):** Tapping `Settings` smoothly slides the bottom bar upward into an integrated parchment drawer containing `Sound`, `Music`, `Haptics` toggles, `Main Menu`, `How to Play`, and `Resume`.
+### B. In-Game HUD (Compact Minimalist Archive)
+- **Top-Left Badge:** Compact `#FAF6EE` pill with `1.5px #D4C7B4` hairline border, minimal antique-gold painter emblem, and live counters (`Painted: X`, `Death: Y`).
+- **Top-Center Era Badge:** Compact cream-and-brass `10.000 BC` pill/medallion with subtle thin-line sun icon.
+  - **Tap Interaction (`ref_era_tooltip.png`):** Opens a **completely borderless, soft-shadow off-white translucent speech bubble** directly below the badge displaying short era lore + spoiler-free goal (*"THE COLD DAWN — Nights are freezing and the tribe lives by instinct. Goal: Spark their love for the first flame."*). Auto-fades after 4.5s or dismisses immediately on tap anywhere. Pulses gently once at level start.
+- **Bottom Action Bar:** Slim floating cream pill (`#FAF6EE`, `1.5px #D4C7B4` border, soft shadow) hovering slightly above the bottom edge with **4 borderless thin-line icons**: `Settings`, `Restart`, `Hint`, `Gallery`.
+  - **Settings Drawer:** Tapping `Settings` smoothly slides up a matching `#FAF6EE` minimalist drawer containing antique-gold toggles (`Sound`, `Music`, `Haptics`), secondary `#EAE2D3` buttons (`Main Menu`, `How to Play`), and an antique-gold `Resume` button.
 
 ## 5. Core Gameplay Loop (Capture & Broadcast)
 1. **Aim (Touch & Hold):** Pressing and holding anywhere on the playfield slows game time to **20% (slow-motion)** and spawns a clean **green 4-corner L-bracket viewfinder** (no plus signs) following the finger.

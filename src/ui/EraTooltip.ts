@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import type { EpisodeConfig } from '../simulation/WorldStateMachine';
+import { THEME } from './theme';
 
 /**
- * Minimalist borderless off-white Era Tooltip bubble triggered by tapping `10.000 BC`.
- * Auto-fades after 4.5s or dismisses immediately on tap anywhere (GDD Section 4B).
+ * Completely borderless, soft-shadow off-white Era Tooltip bubble
+ * triggered by tapping the `10.000 BC` badge. Auto-fades after 4.5s or on tap.
  */
 export class EraTooltip {
   private scene: Phaser.Scene;
@@ -13,52 +14,53 @@ export class EraTooltip {
 
   constructor(scene: Phaser.Scene, tooltip: EpisodeConfig['tooltip']) {
     this.scene = scene;
-    this.container = scene.add.container(195, 114);
+    this.container = scene.add.container(195, 68);
     this.container.setDepth(1200);
     this.container.setVisible(false);
     this.container.setAlpha(0);
 
     const w = 286;
-    const h = 84;
+    const h = 82;
 
     const bg = scene.add.graphics();
-    // Soft ambient shadow
-    bg.fillStyle(0x16110c, 0.22);
-    bg.fillRoundedRect(-w / 2, 10, w, h, 14);
-    // Tiny upward pointer + completely borderless soft off-white body
-    bg.fillStyle(0xfaf6ec, 0.97);
-    bg.fillTriangle(0, -1, -9, 9, 9, 9);
-    bg.fillRoundedRect(-w / 2, 7, w, h, 14);
+    // Soft ambient shadow (no border stroke!)
+    bg.fillStyle(THEME.shadow, 0.18);
+    bg.fillRoundedRect(-w / 2, 10, w, h, THEME.radius.pill);
+    // Tiny upward pointer + completely borderless warm off-white surface
+    bg.fillStyle(THEME.bgCard, 0.97);
+    bg.fillTriangle(9, -1, 0, 9, 18, 9);
+    bg.fillRoundedRect(-w / 2, 7, w, h, THEME.radius.pill);
 
     const heading = scene.add
-      .text(0, 23, tooltip.heading, {
+      .text(0, 22, tooltip.heading, {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '14.5px',
+        fontSize: '14px',
         fontStyle: '700',
-        color: '#221a14',
+        color: THEME.css.inkPrimary,
       })
       .setOrigin(0.5);
 
     const desc = scene.add
-      .text(0, 44, tooltip.description, {
+      .text(0, 43, tooltip.description, {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '11.5px',
         fontStyle: '600',
-        color: '#3c322a',
+        color: THEME.css.inkMuted,
       })
       .setOrigin(0.5);
 
     const goal = scene.add
-      .text(0, 67, `🔥 ${tooltip.goal}`, {
+      .text(0, 65, `🔥 ${tooltip.goal}`, {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '12px',
         fontStyle: '700',
-        color: '#221a14',
+        color: THEME.css.inkPrimary,
       })
       .setOrigin(0.5);
 
-    // Tapping the tooltip itself also dismisses it cleanly
-    const hit = scene.add.rectangle(0, 49, w, h, 0x000000, 0).setInteractive({ useHandCursor: true });
+    const hit = scene.add
+      .rectangle(0, 48, w, h, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
     hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       pointer.event?.stopPropagation();
       this.close();
@@ -68,11 +70,8 @@ export class EraTooltip {
   }
 
   toggle(): void {
-    if (this.isOpen) {
-      this.close();
-    } else {
-      this.open();
-    }
+    if (this.isOpen) this.close();
+    else this.open();
   }
 
   open(): void {
@@ -80,19 +79,18 @@ export class EraTooltip {
     this.isOpen = true;
     this.cancelTimer();
     this.container.setVisible(true);
-    this.container.setScale(0.92);
-    this.container.setY(108);
+    this.container.setScale(0.93);
+    this.container.setY(62);
     this.scene.tweens.killTweensOf(this.container);
     this.scene.tweens.add({
       targets: this.container,
       alpha: 1,
       scale: 1,
-      y: 114,
+      y: 68,
       duration: 180,
       ease: 'Back.easeOut',
     });
 
-    // Auto-fade after 4.5s
     this.autoHideTimer = this.scene.time.delayedCall(4500, () => {
       this.close();
     });
@@ -107,13 +105,11 @@ export class EraTooltip {
       targets: this.container,
       alpha: 0,
       scale: 0.94,
-      y: 108,
+      y: 62,
       duration: 140,
       ease: 'Quad.easeIn',
       onComplete: () => {
-        if (!this.isOpen) {
-          this.container.setVisible(false);
-        }
+        if (!this.isOpen) this.container.setVisible(false);
       },
     });
   }

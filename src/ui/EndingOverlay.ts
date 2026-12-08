@@ -3,12 +3,11 @@ import { audioManager } from '../core/AudioManager';
 import { hapticsManager } from '../core/HapticsManager';
 import { saveSystem } from '../core/SaveSystem';
 import type { EndingDef } from '../simulation/WorldStateMachine';
-
-const INK = 0x2b1e14;
+import { THEME } from './theme';
 
 /**
- * Displays the Episode 1 Ending Overlay for all 5 Endings (2 Victories, 3 Bad Endings)
- * with stats, unlocked endings progress, and Play Again action.
+ * Unified Minimalist Archive Ending Overlay for all 5 Episode 1 Endings
+ * (#FAF6EE card, 1.5px #D4C7B4 border, antique gold #C89B4B victory badge / muted crimson bad badge).
  */
 export class EndingOverlay {
   private scene: Phaser.Scene;
@@ -30,54 +29,48 @@ export class EndingOverlay {
     const unlocked = saveSystem.getUnlockedEndings(episodeId);
 
     const backdrop = this.scene.add
-      .rectangle(195, 422, 390, 844, isVictory ? 0x1a140c : 0x1c0b0a, 0.68)
+      .rectangle(195, 422, 390, 844, THEME.shadow, 0.56)
       .setInteractive();
     backdrop.on('pointerdown', (p: Phaser.Input.Pointer) => p.event?.stopPropagation());
 
     const card = this.scene.add.container(195, 412);
-    const w = 328;
-    const h = 368;
+    const w = 324;
+    const h = 356;
 
     const blocker = this.scene.add.rectangle(0, 0, w, h, 0x000000, 0).setInteractive();
     blocker.on('pointerdown', (p: Phaser.Input.Pointer) => p.event?.stopPropagation());
 
     const g = this.scene.add.graphics();
-    // Drop shadow
-    g.fillStyle(0x0c0805, 0.45);
-    g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 20);
-    // Outer wood/gold or crimson frame
-    g.fillStyle(isVictory ? 0xb58237 : 0x8f342a, 1);
-    g.lineStyle(2.6, INK, 1);
-    g.fillRoundedRect(-w / 2, -h / 2, w, h, 18);
-    g.strokeRoundedRect(-w / 2, -h / 2, w, h, 18);
+    // Soft ambient shadow
+    g.fillStyle(THEME.shadow, 0.32);
+    g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, THEME.radius.card);
+    // Clean cream Archive card + 1.5px sand border
+    g.fillStyle(THEME.bgCard, 1);
+    g.lineStyle(THEME.borderWidth, THEME.border, 1);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, THEME.radius.card);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, THEME.radius.card);
 
-    // Warm cream parchment inner card
-    g.fillStyle(0xf8efe0, 1);
-    g.lineStyle(2, INK, 1);
-    g.fillRoundedRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 12);
-    g.strokeRoundedRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 12);
-
-    // Top badge pill
-    g.fillStyle(isVictory ? 0xe9b949 : 0xc64538, 1);
-    g.lineStyle(2, INK, 1);
-    g.fillRoundedRect(-96, -h / 2 - 16, 192, 34, 14);
-    g.strokeRoundedRect(-96, -h / 2 - 16, 192, 34, 14);
+    // Minimal top status pill (antique gold for Victory, archival crimson for Disaster)
+    const accentColor = isVictory ? THEME.accentGold : THEME.dangerCrimson;
+    g.fillStyle(accentColor, 1);
+    g.fillRoundedRect(-86, -h / 2 - 15, 172, 30, 15);
 
     const badgeText = this.scene.add
-      .text(0, -h / 2 + 1, `${isVictory ? '🔥' : '💀'} ${ending.label}`, {
+      .text(0, -h / 2, `${isVictory ? '✦' : '✕'}  ${ending.label}`, {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '13.5px',
-        fontStyle: '700',
-        color: isVictory ? '#2b1e14' : '#fff7ef',
+        fontSize: '12px',
+        fontStyle: '600',
+        color: THEME.css.white,
+        letterSpacing: 0.8,
       })
       .setOrigin(0.5);
 
     const title = this.scene.add
-      .text(0, -112, ending.title, {
+      .text(0, -108, ending.title, {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '21px',
+        fontSize: '20px',
         fontStyle: '700',
-        color: isVictory ? '#2b1e14' : '#7f1f18',
+        color: isVictory ? THEME.css.inkPrimary : THEME.css.dangerCrimson,
         align: 'center',
       })
       .setOrigin(0.5);
@@ -86,57 +79,54 @@ export class EndingOverlay {
       .text(0, -34, ending.epilogue, {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '13.5px',
-        fontStyle: '700',
-        color: '#3a2d22',
+        fontStyle: '600',
+        color: THEME.css.inkMuted,
         align: 'center',
         lineSpacing: 4,
-        wordWrap: { width: 274 },
+        wordWrap: { width: 272 },
       })
       .setOrigin(0.5);
 
-    // Stats strip
+    // Secondary surface stats pill (#EAE2D3)
     const statsBg = this.scene.add.graphics();
-    statsBg.fillStyle(0xeadcc2, 1);
-    statsBg.lineStyle(1.5, INK, 0.5);
-    statsBg.fillRoundedRect(-126, 28, 252, 42, 10);
-    statsBg.strokeRoundedRect(-126, 28, 252, 42, 10);
+    statsBg.fillStyle(THEME.bgSecondary, 1);
+    statsBg.lineStyle(1, THEME.border, 1);
+    statsBg.fillRoundedRect(-124, 28, 248, 40, 12);
+    statsBg.strokeRoundedRect(-124, 28, 248, 40, 12);
 
     const statsText = this.scene.add
-      .text(0, 49, `Painted: ${painted}    •    Death: ${deaths}`, {
-        fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '14.5px',
-        fontStyle: '700',
-        color: '#2b1e14',
-      })
-      .setOrigin(0.5);
-
-    // Unlocked endings tracker
-    const progressText = this.scene.add
-      .text(0, 92, `Episode 1 Endings Unlocked: ${unlocked.length} / 5`, {
+      .text(0, 48, `Painted: ${painted}    •    Death: ${deaths}`, {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '12px',
+        fontSize: '13.5px',
         fontStyle: '800',
-        color: '#5a4838',
+        color: THEME.css.inkPrimary,
       })
       .setOrigin(0.5);
 
-    // Play Again button
-    const replayBtn = this.scene.add.container(0, 140);
+    const progressText = this.scene.add
+      .text(0, 90, `Episode 1 Endings Unlocked: ${unlocked.length} / 5`, {
+        fontFamily: 'Nunito, sans-serif',
+        fontSize: '11.5px',
+        fontStyle: '700',
+        color: THEME.css.inkMuted,
+      })
+      .setOrigin(0.5);
+
+    // Primary antique-gold Play Again button
+    const replayBtn = this.scene.add.container(0, 136);
     const rbg = this.scene.add.graphics();
-    rbg.fillStyle(isVictory ? 0x6ea844 : 0xbf9758, 1);
-    rbg.lineStyle(2.2, INK, 1);
-    rbg.fillRoundedRect(-92, -22, 184, 44, 12);
-    rbg.strokeRoundedRect(-92, -22, 184, 44, 12);
+    rbg.fillStyle(THEME.accentGold, 1);
+    rbg.fillRoundedRect(-110, -21, 220, 42, 14);
     const rlbl = this.scene.add
       .text(0, 0, 'PLAY AGAIN', {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '16px',
-        fontStyle: '700',
-        color: isVictory ? '#ffffff' : '#2b1e14',
+        fontSize: '15px',
+        fontStyle: '600',
+        color: THEME.css.white,
+        letterSpacing: 0.8,
       })
       .setOrigin(0.5);
-    replayBtn.add([rbg, rlbl]);
-    replayBtn.setSize(184, 44).setInteractive({ useHandCursor: true });
+    replayBtn.add([rbg, rlbl]).setSize(220, 42).setInteractive({ useHandCursor: true });
     replayBtn.on('pointerdown', (p: Phaser.Input.Pointer) => {
       p.event?.stopPropagation();
       audioManager.playTap();
@@ -149,18 +139,9 @@ export class EndingOverlay {
     this.root.add([backdrop, card]);
 
     this.root.setVisible(true).setAlpha(0);
-    card.setScale(0.84);
-    this.scene.tweens.add({
-      targets: this.root,
-      alpha: 1,
-      duration: 240,
-    });
-    this.scene.tweens.add({
-      targets: card,
-      scale: 1,
-      duration: 300,
-      ease: 'Back.easeOut',
-    });
+    card.setScale(0.9);
+    this.scene.tweens.add({ targets: this.root, alpha: 1, duration: 220 });
+    this.scene.tweens.add({ targets: card, scale: 1, duration: 280, ease: 'Back.easeOut' });
   }
 
   close(): void {

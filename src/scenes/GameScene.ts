@@ -17,6 +17,7 @@ import { EndingOverlay } from '../ui/EndingOverlay';
 import { EraTooltip } from '../ui/EraTooltip';
 import { SettingsDrawer } from '../ui/SettingsDrawer';
 import { SnapshotPopup } from '../ui/SnapshotPopup';
+import { THEME } from '../ui/theme';
 
 const VIEWFINDER_SIZE = 108;
 
@@ -202,7 +203,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildHintBubble(): void {
-    this.hintBubble = this.add.container(195, 706);
+    this.hintBubble = this.add.container(195, 730);
     this.hintBubble.setDepth(1250);
     this.hintBubble.setVisible(false);
     this.hintBg = this.add.graphics();
@@ -211,7 +212,7 @@ export class GameScene extends Phaser.Scene {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '12.5px',
         fontStyle: '700',
-        color: '#221a14',
+        color: THEME.css.inkPrimary,
         align: 'center',
         lineSpacing: 3,
         wordWrap: { width: 274 },
@@ -231,18 +232,18 @@ export class GameScene extends Phaser.Scene {
     const h = Math.max(46, bounds.height + 22);
 
     this.hintBg.clear();
-    this.hintBg.fillStyle(0x16110c, 0.22);
-    this.hintBg.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, 14);
-    this.hintBg.fillStyle(0xfaf6ec, 0.99);
-    this.hintBg.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+    this.hintBg.fillStyle(THEME.shadow, 0.2);
+    this.hintBg.fillRoundedRect(-w / 2, -h / 2 + 3, w, h, THEME.radius.pill);
+    this.hintBg.fillStyle(THEME.bgCard, 0.98);
+    this.hintBg.fillRoundedRect(-w / 2, -h / 2, w, h, THEME.radius.pill);
 
-    this.hintBubble.setVisible(true).setAlpha(0).setScale(0.92).setY(714);
+    this.hintBubble.setVisible(true).setAlpha(0).setScale(0.92).setY(738);
     this.tweens.killTweensOf(this.hintBubble);
     this.tweens.add({
       targets: this.hintBubble,
       alpha: 1,
       scale: 1,
-      y: 700,
+      y: 726,
       duration: 180,
       ease: 'Back.easeOut',
     });
@@ -295,12 +296,12 @@ export class GameScene extends Phaser.Scene {
     const panelW = 336;
     const panelH = 420;
     const g = this.add.graphics();
-    g.fillStyle(0x16100a, 0.35);
-    g.fillRoundedRect(-panelW / 2, -panelH / 2 + 5, panelW, panelH, 18);
-    g.fillStyle(0xfaf6ec, 1);
-    g.lineStyle(2.4, 0x2b1e14, 1);
-    g.fillRoundedRect(-panelW / 2, -panelH / 2, panelW, panelH, 16);
-    g.strokeRoundedRect(-panelW / 2, -panelH / 2, panelW, panelH, 16);
+    g.fillStyle(THEME.shadow, 0.28);
+    g.fillRoundedRect(-panelW / 2, -panelH / 2 + 5, panelW, panelH, THEME.radius.card);
+    g.fillStyle(THEME.bgCard, 1);
+    g.lineStyle(THEME.borderWidth, THEME.border, 1);
+    g.fillRoundedRect(-panelW / 2, -panelH / 2, panelW, panelH, THEME.radius.card);
+    g.strokeRoundedRect(-panelW / 2, -panelH / 2, panelW, panelH, THEME.radius.card);
 
     const blocker = this.add.rectangle(0, 0, panelW, panelH, 0x000000, 0).setInteractive();
     blocker.on('pointerdown', (p: Phaser.Input.Pointer) => p.event?.stopPropagation());
@@ -383,16 +384,14 @@ export class GameScene extends Phaser.Scene {
 
     const closeBtn = this.add.container(0, panelH / 2 - 34);
     const cg = this.add.graphics();
-    cg.fillStyle(0xc8c2b4, 1);
-    cg.lineStyle(2, 0x2b1e14, 1);
-    cg.fillRoundedRect(-58, -18, 116, 36, 9);
-    cg.strokeRoundedRect(-58, -18, 116, 36, 9);
+    cg.fillStyle(THEME.accentGold, 1);
+    cg.fillRoundedRect(-64, -18, 128, 36, 12);
     const clbl = this.add
       .text(0, 0, 'CLOSE', {
         fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '14px',
-        fontStyle: '700',
-        color: '#2b1e14',
+        fontSize: '13.5px',
+        fontStyle: '600',
+        color: THEME.css.white,
       })
       .setOrigin(0.5);
     closeBtn.add([cg, clbl]);
@@ -587,6 +586,7 @@ export class GameScene extends Phaser.Scene {
       this.targetTimeScale = 1;
 
       if (transition.branchId) {
+        this.agentAI.boostBranchBias(transition.branchId);
         this.executeBranchChoreography(
           transition.branchId,
           transition.newStage,
