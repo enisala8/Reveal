@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / local env
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.env
+.env.local
+.env.*.local
+
+# Mobile native build artifacts (Phase 4)
+android/app/build/
+ios/App/Pods/
