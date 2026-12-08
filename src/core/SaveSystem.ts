@@ -1,13 +1,27 @@
 import type { SettingsState } from '../simulation/EventBus';
 
+export interface EpisodeSessionSave {
+  episodeId: string;
+  painted: number;
+  deaths: number;
+  branchStages: Record<string, number>;
+  flags: Record<string, boolean>;
+  pondDryLevel: number;
+  hutStage: number;
+  fishState: 'none' | 'floating' | 'bank' | 'roasted';
+  lastCaveArtKey: string | null;
+  savedAt: number;
+}
+
 export interface SaveData {
   settings: SettingsState;
   totalPainted: number;
   unlockedEndings: Record<string, string[]>;
   bestPaintedByEpisode: Record<string, number>;
+  activeSession: EpisodeSessionSave | null;
 }
 
-const STORAGE_KEY = 'chronicles_of_humanity_save_v2';
+const STORAGE_KEY = 'chronicles_of_humanity_save_v3';
 
 const DEFAULT_SAVE: SaveData = {
   settings: {
@@ -18,6 +32,7 @@ const DEFAULT_SAVE: SaveData = {
   totalPainted: 0,
   unlockedEndings: {},
   bestPaintedByEpisode: {},
+  activeSession: null,
 };
 
 class SaveSystemManager {
@@ -44,6 +59,7 @@ class SaveSystemManager {
             ? parsed.unlockedEndings
             : {},
         bestPaintedByEpisode: parsed.bestPaintedByEpisode ?? {},
+        activeSession: parsed.activeSession ?? null,
       };
     } catch {
       return structuredClone(DEFAULT_SAVE);
@@ -91,11 +107,28 @@ class SaveSystemManager {
     }
   }
 
+  saveSession(session: EpisodeSessionSave): void {
+    this.cache.activeSession = session;
+    this.persist();
+  }
+
+  getSession(episodeId: string): EpisodeSessionSave | null {
+    if (this.cache.activeSession && this.cache.activeSession.episodeId === episodeId) {
+      return this.cache.activeSession;
+    }
+    return null;
+  }
+
+  clearSession(): void {
+    this.cache.activeSession = null;
+    this.persist();
+  }
+
   private persist(): void {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.cache));
     } catch {
-      // Ignore storage quota errors in restricted environments
+      // Ignore storage quota errors
     }
   }
 }

@@ -6,10 +6,32 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // 2.5D hand-painted wide-FOV background map (no characters or UI baked in)
+    // 2.5D hand-painted wide-FOV background map
     this.load.image('bg_ep01_empty', './assets/bg_ep01_empty.png');
 
-    // Hand-painted Prehistoric Top HUD badges (restored stone/parchment painter badge & 10.000 BC sundial)
+    // Hand-painted transparent 2.5D character sprites
+    this.load.image('char_idle', './assets/char_idle.png');
+    this.load.image('char_walk', './assets/char_walk.png');
+    this.load.image('char_woman', './assets/char_woman.png');
+    this.load.image('char_drink', './assets/char_drink.png');
+    this.load.image('char_shiver', './assets/char_shiver.png');
+    this.load.image('char_spear', './assets/char_spear.png');
+    this.load.image('char_child', './assets/char_child.png');
+
+    // Hand-painted 2.5D world props (fish, roasted fish, prehistoric hut)
+    this.load.image('pond_fish', './assets/pond_fish.png');
+    this.load.image('roasted_fish', './assets/roasted_fish.png');
+    this.load.image('hut_prop', './assets/hut_prop.png');
+
+    // 6 Hand-illustrated ochre & dark-charcoal Cave Wall Paintings
+    this.load.image('cave_water', './assets/cave_water.png');
+    this.load.image('cave_spear', './assets/cave_spear.png');
+    this.load.image('cave_fire', './assets/cave_fire.png');
+    this.load.image('cave_fish', './assets/cave_fish.png');
+    this.load.image('cave_love', './assets/cave_love.png');
+    this.load.image('cave_hut', './assets/cave_hut.png');
+
+    // Hand-painted Prehistoric Top HUD badges
     this.load.image('hud_badge', './assets/hud_badge.png');
     this.load.image('hud_sundial', './assets/hud_sundial.png');
 
