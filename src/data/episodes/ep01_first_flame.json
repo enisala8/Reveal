@@ -1,0 +1,216 @@
+{
+  "id": "ep01_first_flame",
+  "episodeNumber": 1,
+  "title": "First Flame",
+  "eraDate": "10.000 BC",
+  "eraSubtitle": "PREHISTORIC ERA",
+  "tooltip": {
+    "heading": "THE COLD DAWN",
+    "description": "Nights are freezing and the tribe lives by instinct.",
+    "goal": "Goal: Spark their love for the first flame."
+  },
+  "phase1Hints": [
+    "Hold and drag anywhere to frame a caveman, then release to etch it onto the cave wall.",
+    "Try capturing the drinker by the pond, the shivering villager, or the spear hunter!",
+    "Tap the 10.000 BC sun-dial to view your era goal, or tap a snapshot to paint faster."
+  ],
+  "world": {
+    "width": 390,
+    "height": 844,
+    "playableBounds": {
+      "left": 24,
+      "right": 366,
+      "top": 120,
+      "bottom": 710
+    },
+    "caveWall": {
+      "x": 244,
+      "y": 118,
+      "width": 114,
+      "height": 106,
+      "centerX": 301,
+      "centerY": 171
+    },
+    "pond": {
+      "cx": 195,
+      "cy": 468,
+      "rx": 124,
+      "ry": 74
+    },
+    "fallenLog": {
+      "cx": 114,
+      "cy": 348,
+      "rx": 64,
+      "ry": 34
+    }
+  },
+  "npcs": [
+    {
+      "id": "drinker",
+      "name": "Grog",
+      "role": "water_drinker",
+      "tunic": "ochre",
+      "skin": "warm",
+      "hair": "dark",
+      "beard": true,
+      "x": 242,
+      "y": 382,
+      "behavior": "drink",
+      "prop": "cup"
+    },
+    {
+      "id": "shiverer",
+      "name": "Brrk",
+      "role": "shivering_wet",
+      "tunic": "none",
+      "skin": "pale_cold",
+      "hair": "wet_black",
+      "beard": false,
+      "x": 134,
+      "y": 494,
+      "behavior": "shiver",
+      "prop": "wet"
+    },
+    {
+      "id": "spear_top",
+      "name": "Krag",
+      "role": "spear_hunter",
+      "tunic": "leopard",
+      "skin": "tan",
+      "hair": "dark",
+      "beard": true,
+      "x": 112,
+      "y": 272,
+      "behavior": "patrol",
+      "prop": "spear",
+      "waypoints": [
+        { "x": 108, "y": 270 },
+        { "x": 168, "y": 258 },
+        { "x": 135, "y": 292 }
+      ]
+    },
+    {
+      "id": "spear_low",
+      "name": "Torg",
+      "role": "spear_hunter",
+      "tunic": "ochre_spots",
+      "skin": "warm",
+      "hair": "brown",
+      "beard": true,
+      "x": 76,
+      "y": 544,
+      "behavior": "patrol",
+      "prop": "spear",
+      "waypoints": [
+        { "x": 66, "y": 540 },
+        { "x": 102, "y": 576 },
+        { "x": 58, "y": 488 }
+      ]
+    },
+    {
+      "id": "chat_a",
+      "name": "Ugg",
+      "role": "chatting_pair",
+      "tunic": "leopard",
+      "skin": "tan",
+      "hair": "brown",
+      "beard": true,
+      "x": 246,
+      "y": 538,
+      "behavior": "chat",
+      "facing": "right",
+      "prop": "none"
+    },
+    {
+      "id": "chat_b",
+      "name": "Lala",
+      "role": "chatting_pair",
+      "tunic": "rust",
+      "skin": "warm",
+      "hair": "long_brown",
+      "beard": false,
+      "x": 284,
+      "y": 536,
+      "behavior": "chat",
+      "facing": "left",
+      "prop": "none"
+    },
+    {
+      "id": "stick_poker",
+      "name": "Zog",
+      "role": "stick_poker",
+      "tunic": "leopard",
+      "skin": "warm",
+      "hair": "dark",
+      "beard": true,
+      "x": 176,
+      "y": 632,
+      "behavior": "patrol",
+      "prop": "stick",
+      "waypoints": [
+        { "x": 164, "y": 626 },
+        { "x": 212, "y": 644 },
+        { "x": 148, "y": 656 }
+      ]
+    },
+    {
+      "id": "runner_joy",
+      "name": "Pip",
+      "role": "cheerful_runner",
+      "tunic": "rust",
+      "skin": "warm",
+      "hair": "brown",
+      "beard": false,
+      "x": 298,
+      "y": 640,
+      "behavior": "wave_run",
+      "prop": "none",
+      "waypoints": [
+        { "x": 304, "y": 640 },
+        { "x": 262, "y": 668 },
+        { "x": 324, "y": 598 }
+      ]
+    },
+    {
+      "id": "walker_blue",
+      "name": "Nok",
+      "role": "wandering_villager",
+      "tunic": "teal",
+      "skin": "tan",
+      "hair": "dark",
+      "beard": false,
+      "x": 244,
+      "y": 674,
+      "behavior": "patrol",
+      "prop": "staff",
+      "waypoints": [
+        { "x": 236, "y": 674 },
+        { "x": 196, "y": 692 },
+        { "x": 274, "y": 686 }
+      ]
+    },
+    {
+      "id": "cave_elder",
+      "name": "Oog",
+      "role": "cave_observer",
+      "tunic": "ochre",
+      "skin": "warm",
+      "hair": "dark",
+      "beard": true,
+      "x": 208,
+      "y": 234,
+      "behavior": "patrol",
+      "prop": "none",
+      "waypoints": [
+        { "x": 202, "y": 232 },
+        { "x": 258, "y": 278 },
+        { "x": 294, "y": 292 }
+      ]
+    }
+  ],
+  "initialFlags": {
+    "tree_burning": false,
+    "pond_dried": false,
+    "fire_discovered": false
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "byTag": {
+    "water_drinker": [
+      "Did you want to remind them to drink 2 liters of water a day?",
+      "Hydration influencer, 10,000 BC edition.",
+      "One sip for man, one viral trend for the tribe."
+    ],
+    "shivering_wet": [
+      "He looks like he invented Mondays 10,000 years early.",
+      "Breaking news: cold water is still cold.",
+      "Somebody get this man a woolly mammoth sweater."
+    ],
+    "spear_hunter": [
+      "Pointy stick technology is really disrupting the valley.",
+      "Are we sure giving everyone sharp ideas is safe?",
+      "Sharp stick, sharper ambition. What could go wrong?"
+    ],
+    "chatting_pair": [
+      "Cave gossip travels faster than fire.",
+      "\"Did you see what's on the wall today?\"",
+      "Prehistoric podcasting: two people, zero microphones."
+    ],
+    "stick_poker": [
+      "Scientific method, step one: poke it with a stick.",
+      "Groundbreaking research happening right in the dirt.",
+      "Is it a tool? Is it art? No, it's just a very good stick."
+    ],
+    "cheerful_runner": [
+      "Unexplained cardio enthusiasm sweeps the clearing!",
+      "Someone just discovered the joy of running from nothing.",
+      "Peak paleolithic vibes: arms up, no worries."
+    ],
+    "cave_observer": [
+      "Local critic reviews the latest cave wall drop.",
+      "\"I liked their earlier rock drawings better.\"",
+      "The tribe awaits its daily stone-age broadcast."
+    ],
+    "wandering_villager": [
+      "Taking the scenic route through the Pleistocene.",
+      "No map, no shoes, just pure wanderlust.",
+      "A bold step forward for aimless strolling."
+    ],
+    "pond_fish": [
+      "Fresh sushi—if only anyone knew what soy sauce was.",
+      "Breaking scoop: fish spotted swimming in water.",
+      "The pond is thriving. Let's hope nobody gets greedy."
+    ],
+    "fallen_log": [
+      "Dry wood just sitting there, begging for a spark.",
+      "A humble fallen log... or the future of civilization?",
+      "Nature's couch. Very mossy, zero back support."
+    ],
+    "cave_wall": [
+      "A painting of a painting? How wonderfully meta.",
+      "Rock-ception: broadcasting the broadcast itself.",
+      "The ancient algorithm loves self-referential content."
+    ],
+    "crowd": [
+      "A whole tribe in one frame! Instant viral sensation.",
+      "Group photo! Say 'ooga booga'!",
+      "Everyone wants to be famous on the cave wall."
+    ],
+    "fallback": [
+      "A scenic patch of grass. Truly riveting journalism.",
+      "Minimalist landscape art—the tribe seems mildly confused.",
+      "Not much happening here, yet somehow it feels profound."
+    ]
+  }
+}

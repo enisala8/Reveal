@@ -1,0 +1,22 @@
+{
+  "missions": [
+    {
+      "id": "ep01_zero_death_fire",
+      "title": "Discover Fire with 0 Deaths",
+      "target": 1,
+      "reward": "Golden Torch Badge"
+    },
+    {
+      "id": "ep01_all_endings",
+      "title": "Unlock All 5 Endings in Ep. 1",
+      "target": 5,
+      "reward": "Cave Historian Title"
+    },
+    {
+      "id": "paint_10_moments",
+      "title": "Paint 10 Moments",
+      "target": 10,
+      "reward": "Master Charcoal Brush"
+    }
+  ]
+}
