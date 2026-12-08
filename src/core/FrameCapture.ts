@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import captionsData from '../data/captions.json';
-import type { AgentAI } from '../simulation/AgentAI';
+import {
+  isActionInteresting,
+  type AgentAI,
+  type NpcActionType,
+} from '../simulation/AgentAI';
 import type { WorldStateMachine } from '../simulation/WorldStateMachine';
 import { applyCharcoalSketchFilter } from './CharcoalFilter';
 
@@ -12,105 +16,112 @@ export interface FrameCaptureResult {
   caption: string;
   primaryTag: string;
   capturedTags: string[];
+  isInteresting: boolean;
   timestamp: number;
 }
 
 const captionCursor: Record<string, number> = {};
 
-const TAG_TO_ACTION_CAPTION: Record<string, string> = {
-  water_drinker: 'drinking',
-  shivering_wet: 'shivering',
-  spear_hunter: 'waving_spear',
-  spear_in_tree: 'waving_spear',
-  fallen_log: 'inspecting_log',
-  burning_log: 'inspecting_log',
-  log_observer: 'inspecting_log',
-  fish_thrower: 'skipping_stone',
-  pond_fish: 'skipping_stone',
-  chatting_pair: 'chatting',
-  cave_observer: 'admiring_wall',
-  cave_wall: 'admiring_wall',
-  wandering_villager: 'picking_fruit',
+const ACTION_TO_BRANCH_TAG: Partial<Record<NpcActionType, string>> = {
+  drinking: 'water_drinker',
+  shivering: 'shivering_wet',
+  waving_spear: 'spear_hunter',
+  inspecting_log: 'log_observer',
+  skipping_stone: 'fish_thrower',
+  chatting: 'chatting_pair',
+  admiring_wall: 'cave_observer',
+  picking_fruit: 'wandering_villager',
 };
 
-function pickFallbackCaption(tag: string): string {
+function pickCaptionForAction(actionKey: string): string {
   const map = captionsData.byAction as Record<string, string[]>;
-  const actionKey = TAG_TO_ACTION_CAPTION[tag] ?? 'boring';
   const pool = map[actionKey] ?? map.boring;
   const idx = captionCursor[actionKey] ?? 0;
   captionCursor[actionKey] = (idx + 1) % pool.length;
   return pool[idx];
 }
 
-function detectCapturedTags(
+/**
+ * STRICT Zero-Guessing Entity-First Detection:
+ * - ZERO proximity/zone guessing (empty pond water NEVER reads as fish; empty grass NEVER reads as log).
+ * - Checks ONLY active NPCs intersecting `frameRect` via `RectangleToRectangle` (reading live `currentAction`),
+ *   plus ONLY visibly spawned active event props (burning fire on log, spear visibly stuck in tree, visible fish).
+ * - If nothing interesting is inside the frame (empty grass, empty water, plain walking/idle),
+ *   returns `isInteresting: false`, `capturedTags: []`, and a witty "boring" caption with ZERO story trigger.
+ */
+function detectFramedEntities(
   rect: Phaser.Geom.Rectangle,
   agentAI: AgentAI,
   worldState: WorldStateMachine
-): string[] {
-  const tags: string[] = [];
-  const episode = worldState.episode;
-  const { caveWall, fallenLog, pond, leftTree, fishBank } = episode.world;
-
-  // 1. Active NPCs inside frame (sorted closest to center first)
-  const capturedNpcs = agentAI.getNpcsInRect(rect);
+): { primaryAction: string; capturedTags: string[]; isInteresting: boolean } {
+  const capturedTags: string[] = [];
   const cx = rect.centerX;
   const cy = rect.centerY;
-  capturedNpcs.sort(
-    (a, b) => Math.hypot(a.x - cx, a.y - 18 - cy) - Math.hypot(b.x - cx, b.y - 18 - cy)
-  );
-  for (const npc of capturedNpcs) {
-    if (!tags.includes(npc.role)) {
-      tags.push(npc.role);
+
+  // 1. Check live NPCs strictly intersecting the green viewfinder via RectangleToRectangle
+  const npcs = agentAI.getNpcsInRect(rect);
+  npcs.sort((a, b) => Math.hypot(a.x - cx, a.y - 19 - cy) - Math.hypot(b.x - cx, b.y - 19 - cy));
+
+  const interestingNpcs = npcs.filter((n) => isActionInteresting(n.currentAction));
+  let primaryAction = 'boring';
+
+  for (const npc of interestingNpcs) {
+    if (primaryAction === 'boring') {
+      primaryAction = npc.currentAction;
+    }
+    const branchTag = ACTION_TO_BRANCH_TAG[npc.currentAction];
+    if (branchTag && !capturedTags.includes(branchTag)) {
+      capturedTags.push(branchTag);
     }
   }
 
-  // 2. Dynamic world landmarks & active branch props
-  const distLog = Math.hypot(rect.centerX - fallenLog.cx, rect.centerY - fallenLog.cy);
-  if (distLog < fallenLog.rx + 28) {
-    tags.push(worldState.flags.tree_burning ? 'burning_log' : 'fallen_log');
+  // 2. Check ONLY visibly spawned active world props via strict RectangleToRectangle
+  const { fallenLog, leftTree, fishBank, pond } = worldState.episode.world;
+
+  if (worldState.flags.tree_burning) {
+    const fireRect = new Phaser.Geom.Rectangle(fallenLog.cx - 24, fallenLog.cy - 36, 48, 44);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, fireRect)) {
+      capturedTags.push('burning_log');
+      if (primaryAction === 'boring') primaryAction = 'inspecting_log';
+    }
   }
 
   if (worldState.flags.spear_in_tree) {
-    const distTree = Math.hypot(rect.centerX - leftTree.x, rect.centerY - leftTree.y);
-    if (distTree < 76) {
-      tags.push('spear_in_tree');
+    const spearRect = new Phaser.Geom.Rectangle(leftTree.x, leftTree.y - 22, 34, 34);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, spearRect)) {
+      capturedTags.push('spear_in_tree');
+      if (primaryAction === 'boring') primaryAction = 'waving_spear';
     }
   }
 
   if (worldState.flags.fish_roasted || worldState.flags.fish_on_bank) {
-    const distFish = Math.hypot(rect.centerX - fishBank.x, rect.centerY - fishBank.y);
-    if (distFish < 62) {
-      tags.push(worldState.flags.fish_roasted ? 'roasted_fish' : 'fish_bank');
+    const fishRect = new Phaser.Geom.Rectangle(fishBank.x - 18, fishBank.y - 18, 36, 36);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, fishRect)) {
+      capturedTags.push(worldState.flags.fish_roasted ? 'roasted_fish' : 'fish_bank');
+      if (primaryAction === 'boring') primaryAction = 'skipping_stone';
+    }
+  } else if (worldState.flags.fish_floating) {
+    const floatRect = new Phaser.Geom.Rectangle(pond.cx - 4, pond.cy - 14, 36, 28);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, floatRect)) {
+      capturedTags.push('pond_fish');
+      if (primaryAction === 'boring') primaryAction = 'skipping_stone';
     }
   }
 
-  const distPond = Math.hypot(
-    (rect.centerX - pond.cx) / pond.rx,
-    (rect.centerY - pond.cy) / pond.ry
-  );
-  if (distPond < 1.05) {
-    tags.push('pond_fish');
-  }
-
-  const wallRect = new Phaser.Geom.Rectangle(
-    caveWall.x,
-    caveWall.y,
-    caveWall.width,
-    caveWall.height
-  );
-  if (Phaser.Geom.Intersects.RectangleToRectangle(rect, wallRect)) {
-    tags.push('cave_wall');
-  }
-
-  if (tags.length === 0) {
-    tags.push('boring');
-  }
-
-  return tags;
+  const isInteresting = capturedTags.length > 0;
+  return {
+    primaryAction: isInteresting ? primaryAction : 'boring',
+    capturedTags,
+    isInteresting,
+  };
 }
 
 let captureSeq = 0;
 
+/**
+ * Captures the real live pixels inside the green viewfinder (WYSIWYG),
+ * runs the high-contrast charcoal/ochre filter, and executes strict Entity-First detection.
+ */
 export function captureWorldFrame(
   scene: Phaser.Scene,
   frameRect: Phaser.Geom.Rectangle,
@@ -119,10 +130,11 @@ export function captureWorldFrame(
   setOverlayHidden: (hidden: boolean) => void
 ): Promise<FrameCaptureResult> {
   return new Promise((resolve) => {
-    const capturedTags = detectCapturedTags(frameRect, agentAI, worldState);
-    const primaryTag = capturedTags[0] ?? 'boring';
-    const branchCaption = worldState.previewCaptionForTags(capturedTags);
-    const caption = branchCaption ?? pickFallbackCaption(primaryTag);
+    const detection = detectFramedEntities(frameRect, agentAI, worldState);
+    const branchCaption = detection.isInteresting
+      ? worldState.previewCaptionForTags(detection.capturedTags)
+      : null;
+    const caption = branchCaption ?? pickCaptionForAction(detection.primaryAction);
 
     const canvas = scene.game.canvas;
     const scaleX = canvas.width / scene.scale.width;
@@ -169,8 +181,9 @@ export function captureWorldFrame(
             wallTextureKey,
             dataUrl: cardDataUrl,
             caption,
-            primaryTag,
-            capturedTags,
+            primaryTag: detection.primaryAction,
+            capturedTags: detection.capturedTags,
+            isInteresting: detection.isInteresting,
             timestamp: Date.now(),
           });
         });

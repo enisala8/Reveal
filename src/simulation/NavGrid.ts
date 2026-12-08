@@ -1,86 +1,32 @@
 /**
- * Grid-based Navigation Mesh (NavGrid) + 8-directional A* Pathfinding
- * with strict obstacle blocking (pond water, shoreline boulders, cave cliff,
- * fallen log, stone pile, and tree trunks) + 6-Zone Homogeneous Distribution.
+ * High-Precision 6px Navigation Grid (NavGrid) + 8-directional A* Pathfinding
+ * with strict BLOCKED polygons/circles for:
+ *   - Central pond water basin (+ shoreline safety margin)
+ *   - All shoreline boulders
+ *   - Upper-left fallen hollow log & stone pile
+ *   - Tree trunks & corner boulders
+ *   - Upper-right sandstone cave cliff
+ * Also provides per-frame `enforceWalkable(x, y)` hard collision safety.
  */
 export interface GridPoint {
   x: number;
   y: number;
 }
 
-export type MapZoneId =
-  | 'upper_left_log'
-  | 'upper_right_cave'
-  | 'center_pond'
-  | 'lower_left_trees'
-  | 'lower_right_meadow'
-  | 'bottom_path';
-
-export interface ZoneDef {
-  id: MapZoneId;
-  label: string;
-  normalCapacity: number;
-  bounds: { x0: number; y0: number; x1: number; y1: number };
-}
-
-/**
- * 6 Balanced Walkable Zones (GDD v2.0 Section 3):
- * Prevents NPC clumping by enforcing soft capacity caps per zone
- * (Center Pond strictly capped at max 2 NPCs in normal state).
- */
-export const MAP_ZONES: Record<MapZoneId, ZoneDef> = {
-  upper_left_log: {
-    id: 'upper_left_log',
-    label: 'Upper-Left Log',
-    normalCapacity: 2,
-    bounds: { x0: 44, y0: 252, x1: 185, y1: 344 },
-  },
-  upper_right_cave: {
-    id: 'upper_right_cave',
-    label: 'Upper-Right Cave Front',
-    normalCapacity: 2,
-    bounds: { x0: 192, y0: 282, x1: 342, y1: 365 },
-  },
-  center_pond: {
-    id: 'center_pond',
-    label: 'Center Pond',
-    normalCapacity: 2,
-    bounds: { x0: 56, y0: 392, x1: 344, y1: 548 },
-  },
-  lower_left_trees: {
-    id: 'lower_left_trees',
-    label: 'Lower-Left Fruit Trees',
-    normalCapacity: 2,
-    bounds: { x0: 36, y0: 546, x1: 158, y1: 668 },
-  },
-  lower_right_meadow: {
-    id: 'lower_right_meadow',
-    label: 'Lower-Right Meadow',
-    normalCapacity: 2,
-    bounds: { x0: 236, y0: 546, x1: 356, y1: 668 },
-  },
-  bottom_path: {
-    id: 'bottom_path',
-    label: 'Bottom Path',
-    normalCapacity: 2,
-    bounds: { x0: 138, y0: 586, x1: 256, y1: 726 },
-  },
-};
-
-const CELL = 10;
+const CELL = 6;
 const WORLD_W = 390;
 const WORLD_H = 844;
-const COLS = Math.ceil(WORLD_W / CELL); // 39
-const ROWS = Math.ceil(WORLD_H / CELL); // 85
+const COLS = Math.ceil(WORLD_W / CELL); // 65
+const ROWS = Math.ceil(WORLD_H / CELL); // 141
 
-// 6 off-screen forest path portals (left, right, bottom) for smooth walking entry & exit
+// 6 off-screen forest path portals (left, right, bottom) for natural entry & exit
 export const EDGE_PORTALS: Array<{ offscreen: GridPoint; entry: GridPoint }> = [
-  { offscreen: { x: -26, y: 296 }, entry: { x: 34, y: 296 } },
-  { offscreen: { x: -26, y: 452 }, entry: { x: 34, y: 452 } },
-  { offscreen: { x: -26, y: 568 }, entry: { x: 34, y: 568 } },
-  { offscreen: { x: 416, y: 418 }, entry: { x: 356, y: 418 } },
-  { offscreen: { x: 416, y: 556 }, entry: { x: 356, y: 556 } },
-  { offscreen: { x: 196, y: 774 }, entry: { x: 196, y: 716 } },
+  { offscreen: { x: -24, y: 294 }, entry: { x: 24, y: 294 } },
+  { offscreen: { x: -24, y: 448 }, entry: { x: 24, y: 448 } },
+  { offscreen: { x: -24, y: 576 }, entry: { x: 24, y: 576 } },
+  { offscreen: { x: 414, y: 412 }, entry: { x: 366, y: 412 } },
+  { offscreen: { x: 414, y: 554 }, entry: { x: 366, y: 554 } },
+  { offscreen: { x: 196, y: 774 }, entry: { x: 196, y: 720 } },
 ];
 
 export class NavGrid {
@@ -143,41 +89,41 @@ export class NavGrid {
   }
 
   private bakeObstacles(): void {
-    // 1. Top forest canopy/sky boundary & bottom HUD margin
-    this.markRect(0, 0, WORLD_W, 244);
-    this.markRect(0, 744, WORLD_W, WORLD_H);
+    // 1. Top forest canopy & bottom floating HUD margin
+    this.markRect(0, 0, WORLD_W, 248);
+    this.markRect(0, 740, WORLD_W, WORLD_H);
 
-    // 2. Upper-right sandstone cave cliff & flanking cliff boulders
-    this.markRect(212, 196, WORLD_W, 286);
-    this.markCircle(198, 256, 30);
-    this.markCircle(358, 294, 32);
+    // 2. Upper-right sandstone cave cliff & cliff boulders
+    this.markRect(210, 180, WORLD_W, 294);
+    this.markCircle(196, 256, 32);
+    this.markCircle(358, 294, 34);
 
-    // 3. Upper-left tree trunk & roadside boulder
-    this.markCircle(36, 256, 30);
-    this.markCircle(24, 328, 28);
+    // 3. Upper-left tree trunk & boulders
+    this.markCircle(40, 254, 32);
+    this.markCircle(24, 326, 28);
 
-    // 4. Hollow fallen log (angled) & stone pile beside it (strictly unwalkable)
-    this.markCircle(78, 384, 26);
-    this.markCircle(104, 372, 26);
-    this.markCircle(128, 360, 26);
-    this.markCircle(152, 352, 22);
-    this.markCircle(188, 366, 26);
+    // 4. Hollow fallen log (angled) & stone pile beside it
+    this.markCircle(78, 384, 28);
+    this.markCircle(104, 372, 28);
+    this.markCircle(130, 360, 28);
+    this.markCircle(152, 352, 24);
+    this.markCircle(188, 366, 28);
 
-    // 5. Central pond water basin + shoreline boulders (strictly unwalkable!)
-    this.markEllipse(195, 468, 122, 72);
-    this.markCircle(126, 418, 30);
+    // 5. Central pond water basin + ALL shoreline boulders (strict hard boundary!)
+    this.markEllipse(195, 468, 118, 70);
+    this.markCircle(126, 416, 30);
     this.markCircle(96, 438, 24);
-    this.markCircle(304, 434, 34);
-    this.markCircle(324, 466, 26);
+    this.markCircle(296, 434, 32);
+    this.markCircle(318, 456, 24);
     this.markCircle(128, 514, 32);
-    this.markCircle(156, 528, 22);
+    this.markCircle(158, 528, 22);
 
-    // 6. Right-side boulder & bottom corner tree trunks / rocks
+    // 6. Right-side boulder & bottom corner trees/rocks
     this.markCircle(364, 376, 30);
-    this.markCircle(24, 624, 36);
-    this.markCircle(366, 622, 38);
+    this.markCircle(20, 626, 32);
+    this.markCircle(372, 632, 32);
     this.markCircle(66, 704, 42);
-    this.markCircle(114, 720, 26);
+    this.markCircle(114, 720, 28);
     this.markCircle(318, 722, 40);
   }
 
@@ -192,13 +138,24 @@ export class NavGrid {
     return this.isWalkableCell(c, r);
   }
 
+  /**
+   * Hard per-frame safety check: if (x, y) is inside any BLOCKED obstacle cell,
+   * immediately snaps to the nearest valid grass/path cell.
+   */
+  enforceWalkable(x: number, y: number): GridPoint {
+    if (this.isWalkableWorld(x, y)) {
+      return { x, y };
+    }
+    return this.findNearestWalkable(x, y);
+  }
+
   findNearestWalkable(x: number, y: number): GridPoint {
     const sc = Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL)));
     const sr = Math.max(0, Math.min(ROWS - 1, Math.floor(y / CELL)));
     if (this.isWalkableCell(sc, sr)) {
       return { x: sc * CELL + CELL * 0.5, y: sr * CELL + CELL * 0.5 };
     }
-    for (let rad = 1; rad <= 16; rad += 1) {
+    for (let rad = 1; rad <= 26; rad += 1) {
       for (let dr = -rad; dr <= rad; dr += 1) {
         for (let dc = -rad; dc <= rad; dc += 1) {
           if (Math.abs(dr) !== rad && Math.abs(dc) !== rad) continue;
@@ -213,22 +170,10 @@ export class NavGrid {
     return { x: 195, y: 615 };
   }
 
-  getRandomWalkablePointInZone(zoneId: MapZoneId): GridPoint {
-    const { x0, y0, x1, y1 } = MAP_ZONES[zoneId].bounds;
-    for (let i = 0; i < 40; i += 1) {
-      const wx = x0 + Math.random() * (x1 - x0);
-      const wy = y0 + Math.random() * (y1 - y0);
-      if (this.isWalkableWorld(wx, wy)) {
-        return { x: wx, y: wy };
-      }
-    }
-    return this.findNearestWalkable((x0 + x1) * 0.5, (y0 + y1) * 0.5);
-  }
-
   getRandomWalkablePoint(): GridPoint {
-    for (let i = 0; i < 40; i += 1) {
-      const c = 2 + Math.floor(Math.random() * (COLS - 4));
-      const r = 25 + Math.floor(Math.random() * 48);
+    for (let i = 0; i < 60; i += 1) {
+      const c = 3 + Math.floor(Math.random() * (COLS - 6));
+      const r = 42 + Math.floor(Math.random() * 80);
       if (this.isWalkableCell(c, r)) {
         return { x: c * CELL + CELL * 0.5, y: r * CELL + CELL * 0.5 };
       }
@@ -236,9 +181,6 @@ export class NavGrid {
     return { x: 195, y: 615 };
   }
 
-  /**
-   * Checks unobstructed grid line-of-sight between two world points (for path smoothing).
-   */
   private hasLineOfSight(a: GridPoint, b: GridPoint): boolean {
     const dist = Math.hypot(b.x - a.x, b.y - a.y);
     const steps = Math.max(2, Math.ceil(dist / (CELL * 0.5)));
@@ -252,7 +194,7 @@ export class NavGrid {
   }
 
   /**
-   * 8-directional A* pathfinding with corner-cutting prevention and smooth waypoint pruning.
+   * 8-directional A* pathfinding with corner-cutting prevention and line-of-sight smoothing.
    */
   findPath(startX: number, startY: number, goalX: number, goalY: number): GridPoint[] {
     const start = this.findNearestWalkable(startX, startY);
@@ -296,7 +238,7 @@ export class NavGrid {
     let found = false;
     let iterations = 0;
 
-    while (open.length > 0 && iterations < 1800) {
+    while (open.length > 0 && iterations < 4500) {
       iterations += 1;
       let bestPos = 0;
       let bestF = fScore[open[0]];

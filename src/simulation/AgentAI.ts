@@ -17,53 +17,92 @@ export type NpcState =
   | 'COLLAPSED'
   | 'CELEBRATE';
 
+export type NpcActionType =
+  | 'drinking'
+  | 'shivering'
+  | 'waving_spear'
+  | 'picking_fruit'
+  | 'inspecting_log'
+  | 'skipping_stone'
+  | 'chatting'
+  | 'admiring_wall'
+  | 'resting'
+  | 'walking'
+  | 'idle';
+
+export function isActionInteresting(action: NpcActionType): boolean {
+  return (
+    action !== 'walking' &&
+    action !== 'idle' &&
+    action !== 'resting'
+  );
+}
+
+export type MapZoneId =
+  | 'upper_left_log'
+  | 'upper_right_cave'
+  | 'center_pond'
+  | 'lower_left_trees'
+  | 'lower_right_meadow'
+  | 'bottom_path';
+
 export type PoiKind = 'drink' | 'pick_fruit' | 'shiver' | 'rest' | 'inspect' | 'spear' | 'fish' | 'observe';
 
 interface WorldPOI {
   id: string;
+  zone: MapZoneId;
   kind: PoiKind;
   x: number;
   y: number;
   facing: number;
   roleTag: string;
+  actionType: NpcActionType;
 }
 
-// Distributed Points of Interest across ALL 4 quadrants of the map (never clumping at pond!)
+const ZONE_CAPS: Record<MapZoneId, number> = {
+  upper_left_log: 2,
+  upper_right_cave: 2,
+  center_pond: 2, // STRICT MAX 2 around pond during normal gameplay!
+  lower_left_trees: 2,
+  lower_right_meadow: 2,
+  bottom_path: 2,
+};
+
+// 14 POIs evenly distributed across all 6 balanced map zones
 const WORLD_POIS: WorldPOI[] = [
-  // Berry-picking trees (upper-left, bottom-left, bottom-right)
-  { id: 'tree_ul', kind: 'pick_fruit', x: 76, y: 288, facing: -1, roleTag: 'wandering_villager' },
-  { id: 'tree_bl', kind: 'pick_fruit', x: 58, y: 608, facing: -1, roleTag: 'wandering_villager' },
-  { id: 'tree_br', kind: 'pick_fruit', x: 334, y: 616, facing: 1, roleTag: 'wandering_villager' },
-  // Pond shoreline drinking spots
-  { id: 'drink_ne', kind: 'drink', x: 242, y: 400, facing: -1, roleTag: 'water_drinker' },
-  { id: 'drink_e', kind: 'drink', x: 306, y: 486, facing: -1, roleTag: 'water_drinker' },
-  { id: 'drink_s', kind: 'drink', x: 204, y: 544, facing: -1, roleTag: 'water_drinker' },
-  // Wet boulder shivering spot
-  { id: 'wet_rock', kind: 'shiver', x: 124, y: 546, facing: 1, roleTag: 'shivering_wet' },
-  // Fallen log & ground inspection
-  { id: 'log_inspect', kind: 'inspect', x: 168, y: 326, facing: -1, roleTag: 'log_observer' },
-  { id: 'meadow_inspect', kind: 'inspect', x: 176, y: 646, facing: 1, roleTag: 'wandering_villager' },
-  // Resting by right boulder
-  { id: 'rest_east', kind: 'rest', x: 326, y: 382, facing: -1, roleTag: 'wandering_villager' },
-  // Spear hunting zones
-  { id: 'spear_north', kind: 'spear', x: 118, y: 278, facing: 1, roleTag: 'spear_hunter' },
-  { id: 'spear_west', kind: 'spear', x: 64, y: 542, facing: 1, roleTag: 'spear_hunter' },
-  // Pond stone-throwing / fishing bank
-  { id: 'fish_east', kind: 'fish', x: 324, y: 526, facing: -1, roleTag: 'fish_thrower' },
-  // Cave painting admiring spot
-  { id: 'cave_view', kind: 'observe', x: 244, y: 308, facing: 1, roleTag: 'cave_observer' },
+  // Zone 1: Upper-Left (Log & Berry Tree)
+  { id: 'tree_ul', zone: 'upper_left_log', kind: 'pick_fruit', x: 84, y: 286, facing: -1, roleTag: 'wandering_villager', actionType: 'picking_fruit' },
+  { id: 'spear_north', zone: 'upper_left_log', kind: 'spear', x: 126, y: 276, facing: 1, roleTag: 'spear_hunter', actionType: 'waving_spear' },
+  { id: 'log_inspect', zone: 'upper_left_log', kind: 'inspect', x: 162, y: 318, facing: -1, roleTag: 'log_observer', actionType: 'inspecting_log' },
+  // Zone 2: Upper-Right (Cave Approach)
+  { id: 'cave_view_1', zone: 'upper_right_cave', kind: 'observe', x: 244, y: 312, facing: 1, roleTag: 'cave_observer', actionType: 'admiring_wall' },
+  { id: 'cave_view_2', zone: 'upper_right_cave', kind: 'observe', x: 298, y: 326, facing: 1, roleTag: 'cave_observer', actionType: 'admiring_wall' },
+  // Zone 3: Center (Pond Shoreline — STRICT MAX 2 in normal flow!)
+  { id: 'drink_ne', zone: 'center_pond', kind: 'drink', x: 244, y: 392, facing: -1, roleTag: 'water_drinker', actionType: 'drinking' },
+  { id: 'wet_rock', zone: 'center_pond', kind: 'shiver', x: 112, y: 556, facing: 1, roleTag: 'shivering_wet', actionType: 'shivering' },
+  { id: 'drink_s', zone: 'center_pond', kind: 'drink', x: 214, y: 552, facing: -1, roleTag: 'water_drinker', actionType: 'drinking' },
+  // Zone 4: Lower-Left (Berry Trees & West Path)
+  { id: 'tree_bl', zone: 'lower_left_trees', kind: 'pick_fruit', x: 64, y: 604, facing: -1, roleTag: 'wandering_villager', actionType: 'picking_fruit' },
+  { id: 'spear_west', zone: 'lower_left_trees', kind: 'spear', x: 56, y: 536, facing: 1, roleTag: 'spear_hunter', actionType: 'waving_spear' },
+  // Zone 5: Lower-Right (Meadow, East Boulder & Fish Bank)
+  { id: 'rest_east', zone: 'lower_right_meadow', kind: 'rest', x: 322, y: 382, facing: -1, roleTag: 'wandering_villager', actionType: 'resting' },
+  { id: 'fish_east', zone: 'lower_right_meadow', kind: 'fish', x: 332, y: 526, facing: -1, roleTag: 'fish_thrower', actionType: 'skipping_stone' },
+  { id: 'tree_br', zone: 'lower_right_meadow', kind: 'pick_fruit', x: 330, y: 614, facing: 1, roleTag: 'wandering_villager', actionType: 'picking_fruit' },
+  // Zone 6: Bottom Path (Open Lower Clearing)
+  { id: 'meadow_inspect', zone: 'bottom_path', kind: 'inspect', x: 174, y: 646, facing: 1, roleTag: 'wandering_villager', actionType: 'inspecting_log' },
+  { id: 'bottom_stroll', zone: 'bottom_path', kind: 'rest', x: 248, y: 678, facing: -1, roleTag: 'wandering_villager', actionType: 'resting' },
 ];
 
-// 8 generously spaced walkable shoreline slots for Branch 5 (Water / Drought)
+// 8 walkable shoreline slots (ONLY used during Branch 5 Water/Drought escalation!)
 const POND_DRINK_SLOTS: Array<{ x: number; y: number; facing: number }> = [
-  { x: 242, y: 400, facing: -1 },
-  { x: 176, y: 396, facing: 1 },
-  { x: 314, y: 476, facing: -1 },
-  { x: 76, y: 468, facing: 1 },
-  { x: 292, y: 526, facing: -1 },
-  { x: 184, y: 546, facing: 1 },
-  { x: 242, y: 542, facing: -1 },
-  { x: 84, y: 422, facing: 1 },
+  { x: 244, y: 392, facing: -1 },
+  { x: 174, y: 390, facing: 1 },
+  { x: 326, y: 478, facing: -1 },
+  { x: 68, y: 468, facing: 1 },
+  { x: 298, y: 536, facing: -1 },
+  { x: 184, y: 554, facing: 1 },
+  { x: 242, y: 552, facing: -1 },
+  { x: 74, y: 422, facing: 1 },
 ];
 
 const CHAT_SYMBOLS = ['•••', '?', '~', '!'];
@@ -82,6 +121,7 @@ export interface CavemanNPC {
   name: string;
   role: string;
   defaultRole: string;
+  currentAction: NpcActionType;
   x: number;
   y: number;
   state: NpcState;
@@ -93,7 +133,10 @@ export interface CavemanNPC {
   spawned: boolean;
   cyclesDone: number;
   stateTimer: number;
-  stateLockTimer: number; // Minimum 2.5s lock preventing split-second flicker!
+  stateLockTimer: number;
+  stuckTimer: number;
+  lastCheckX: number;
+  lastCheckY: number;
   chatCooldown: number;
   glanceTimer: number;
   path: GridPoint[];
@@ -108,12 +151,12 @@ export interface CavemanNPC {
 }
 
 /**
- * Living World NPC Simulation:
- * - Strict NavGrid + A* pathfinding (never walks over pond, rocks, log, trees, or cave cliff)
- * - Smooth forest-edge entry & exit circulation (zero teleporting pop-ins!)
- * - Articulated 2D limb rig (real swinging arms/legs, drinking bend, fruit reach, chat gestures)
- * - Minimum 2.5s state lock (zero flicker!)
- * - Map-wide POIs + spontaneous 2-3s chats + cave-wall broadcast reactions
+ * Bulletproof Living World NPC Simulation:
+ * - Hard 6px NavGrid + A* pathfinding + per-frame `enforceWalkable()` (0% chance of stepping on pond/rocks/log/trees)
+ * - Zero teleporting: ALL villagers walk in smoothly from off-screen forest portals and circulate continuously
+ * - 6 balanced map zones with strict occupancy caps (Pond MAX 2 in normal gameplay!)
+ * - Soft separation (min 28px) + 1.0s anti-stuck auto-reroute
+ * - Explicit live `currentAction` & `getNpcBounds()` for strict zero-guessing Entity-First capture
  */
 export class AgentAI {
   private scene: Phaser.Scene;
@@ -138,7 +181,6 @@ export class AgentAI {
       const container = rig.root;
       const baseHeight = 38;
 
-      // Minimalist Archive overhead symbol bubble
       const reactBubble = this.scene.add.container(0, -44);
       const bubbleBg = this.scene.add.graphics();
       bubbleBg.fillStyle(THEME.bgCard, 0.96);
@@ -157,10 +199,10 @@ export class AgentAI {
       reactBubble.setVisible(false);
       container.add(reactBubble);
 
-      // Initial villager starts on a valid walkable shoreline spot; others start off-screen at forest portals!
       const portal = EDGE_PORTALS[idx % EDGE_PORTALS.length];
+      // ZERO teleport: even the first villager walks in smoothly from the right forest path!
       const startPos = def.spawnInitial
-        ? this.navGrid.findNearestWalkable(def.x, def.y)
+        ? { x: EDGE_PORTALS[3].offscreen.x, y: EDGE_PORTALS[3].offscreen.y }
         : { x: portal.offscreen.x, y: portal.offscreen.y };
 
       container.setPosition(startPos.x, startPos.y);
@@ -170,28 +212,44 @@ export class AgentAI {
       const defaultFacing = def.facing === 'left' ? -1 : 1;
       rig.setFacing(defaultFacing);
 
-      const initialPoi = def.spawnInitial ? WORLD_POIS.find((p) => p.id === 'drink_ne') ?? null : null;
+      const initialPoi = def.spawnInitial ? WORLD_POIS.find((p) => p.id === 'drink_ne')! : null;
+      const initialPath =
+        def.spawnInitial && initialPoi
+          ? [
+              EDGE_PORTALS[3].entry,
+              ...this.navGrid.findPath(
+                EDGE_PORTALS[3].entry.x,
+                EDGE_PORTALS[3].entry.y,
+                initialPoi.x,
+                initialPoi.y
+              ),
+            ]
+          : [];
 
       this.npcs.push({
         id: def.id,
         name: def.name,
         role: def.role,
         defaultRole: def.role,
+        currentAction: 'walking',
         x: startPos.x,
         y: startPos.y,
-        state: def.spawnInitial ? 'AMBIENT_ACTION' : 'ENTERING',
+        state: 'ENTERING',
         activePoi: initialPoi,
         baseHeight,
-        walkSpeed: 22 + Math.random() * 12,
+        walkSpeed: 24 + Math.random() * 12,
         facing: defaultFacing,
         spawnInitial: def.spawnInitial,
         spawned: def.spawnInitial,
         cyclesDone: 0,
-        stateTimer: def.spawnInitial ? 5.2 : 0,
-        stateLockTimer: 2.8,
+        stateTimer: 0,
+        stateLockTimer: 2.5,
+        stuckTimer: 0,
+        lastCheckX: startPos.x,
+        lastCheckY: startPos.y,
         chatCooldown: 3 + Math.random() * 4,
         glanceTimer: 1.2 + Math.random() * 1.4,
-        path: [],
+        path: initialPath,
         pathIndex: 0,
         exitPortalIndex: idx % EDGE_PORTALS.length,
         animPhase: Math.random() * Math.PI * 2,
@@ -205,8 +263,7 @@ export class AgentAI {
   }
 
   /**
-   * Walks the remaining villagers smoothly into the clearing from off-screen forest portals
-   * (ZERO teleporting pop-in!).
+   * Walks the remaining villagers smoothly in from off-screen forest portals (ZERO teleport!).
    */
   spawnTribe(): void {
     let delay = 0;
@@ -220,18 +277,21 @@ export class AgentAI {
         npc.spawned = true;
         npc.x = portal.offscreen.x;
         npc.y = portal.offscreen.y;
+        npc.lastCheckX = npc.x;
+        npc.lastCheckY = npc.y;
+        npc.stuckTimer = 0;
         npc.container.setPosition(npc.x, npc.y).setVisible(true).setAlpha(1);
         npc.state = 'ENTERING';
+        npc.currentAction = 'walking';
         npc.stateLockTimer = 2.6;
 
-        // Pick a natural initial POI matching the villager's specialty
-        const destPoi = this.pickPoiForNpc(npc);
+        const destPoi = this.pickZoneAwarePoi(npc);
         npc.activePoi = destPoi;
         const pathToPoi = this.navGrid.findPath(portal.entry.x, portal.entry.y, destPoi.x, destPoi.y);
         npc.path = [portal.entry, ...pathToPoi];
         npc.pathIndex = 0;
       });
-      delay += 220;
+      delay += 240;
     }
   }
 
@@ -243,16 +303,17 @@ export class AgentAI {
     return this.npcs.find((n) => n.id === id);
   }
 
-  /**
-   * Cave wall broadcast reaction: NPCs pause 1.0-1.5s, turn toward the cave wall,
-   * and display `!` or `?` bubbles (respects choreographed/collapsed states).
-   */
+  getNpcBounds(npc: CavemanNPC): Phaser.Geom.Rectangle {
+    return new Phaser.Geom.Rectangle(npc.x - 13, npc.y - 38, 26, 38);
+  }
+
   triggerWallReaction(): void {
     const wallX = this.episode.world.caveWall.centerX;
     for (const npc of this.npcs) {
       if (!npc.spawned || npc.state === 'COLLAPSED' || npc.state === 'CELEBRATE') continue;
-      if (npc.state !== 'CHOREOGRAPHED' && npc.state !== 'ENTERING' && npc.state !== 'EXITING') {
+      if (npc.state !== 'CHOREOGRAPHED' && npc.state !== 'ENTERING' && npc.state !== 'EXITING' && npc.state !== 'PANIC') {
         npc.state = 'WALL_REACT';
+        npc.currentAction = 'admiring_wall';
         npc.stateTimer = 1.1 + Math.random() * 0.45;
         npc.stateLockTimer = 1.1;
       }
@@ -274,27 +335,71 @@ export class AgentAI {
     });
   }
 
-  private pickPoiForNpc(npc: CavemanNPC): WorldPOI {
-    // Specialty affinity on first arrival so all 5 branches are discoverable early
+  private getZoneOccupancy(excludeNpcId: string): Record<MapZoneId, number> {
+    const counts: Record<MapZoneId, number> = {
+      upper_left_log: 0,
+      upper_right_cave: 0,
+      center_pond: 0,
+      lower_left_trees: 0,
+      lower_right_meadow: 0,
+      bottom_path: 0,
+    };
+    for (const other of this.npcs) {
+      if (!other.spawned || other.id === excludeNpcId || other.state === 'EXITING' || other.state === 'COLLAPSED') {
+        continue;
+      }
+      if (other.activePoi) {
+        counts[other.activePoi.zone] += 1;
+      }
+    }
+    return counts;
+  }
+
+  /**
+   * Selects a POI strictly respecting the 6-zone occupancy caps (Pond MAX 2!).
+   */
+  private pickZoneAwarePoi(npc: CavemanNPC): WorldPOI {
+    const occ = this.getZoneOccupancy(npc.id);
+
+    // Specialty affinity on first arrival (only if its zone isn't full!)
     if (npc.cyclesDone === 0) {
-      if (npc.id === 'shiver_1') return WORLD_POIS.find((p) => p.id === 'wet_rock')!;
-      if (npc.id === 'spear_1') return WORLD_POIS.find((p) => p.id === 'spear_north')!;
-      if (npc.id === 'spear_2') return WORLD_POIS.find((p) => p.id === 'spear_west')!;
-      if (npc.id === 'fisher_1') return WORLD_POIS.find((p) => p.id === 'fish_east')!;
-      if (npc.id === 'log_curious') return WORLD_POIS.find((p) => p.id === 'log_inspect')!;
-      if (npc.id === 'cave_elder') return WORLD_POIS.find((p) => p.id === 'cave_view')!;
+      const preferredId =
+        npc.id === 'shiver_1'
+          ? 'wet_rock'
+          : npc.id === 'spear_1'
+            ? 'spear_north'
+            : npc.id === 'spear_2'
+              ? 'spear_west'
+              : npc.id === 'fisher_1'
+                ? 'fish_east'
+                : npc.id === 'log_curious'
+                  ? 'log_inspect'
+                  : npc.id === 'cave_elder'
+                    ? 'cave_view_1'
+                    : null;
+      if (preferredId) {
+        const pref = WORLD_POIS.find((p) => p.id === preferredId);
+        if (pref && occ[pref.zone] < ZONE_CAPS[pref.zone]) {
+          return pref;
+        }
+      }
     }
 
-    // Weighted selection across ALL map-wide POIs + branch bias
+    // Filter to POIs in zones that still have open capacity
+    let eligible = WORLD_POIS.filter((poi) => occ[poi.zone] < ZONE_CAPS[poi.zone]);
+    if (eligible.length === 0) {
+      eligible = WORLD_POIS.filter((poi) => poi.zone !== 'center_pond');
+    }
+
+    // Prefer least-crowded zones + gentle branch bias
     const weighted: WorldPOI[] = [];
-    for (const poi of WORLD_POIS) {
-      let w = 2;
-      if (poi.kind === 'pick_fruit' || poi.kind === 'rest' || poi.kind === 'inspect') w += 2;
-      if (poi.kind === 'drink') w += (this.branchBias.water_drought ?? 0) * 3;
-      if (poi.kind === 'inspect' && poi.id === 'log_inspect') w += (this.branchBias.lightning_fear ?? 0) * 3;
-      if (poi.kind === 'spear') w += (this.branchBias.spear_chaos ?? 0) * 3;
-      if (poi.kind === 'fish') w += (this.branchBias.fish_cooking ?? 0) * 3;
-      if (poi.kind === 'shiver' && npc.id === 'shiver_1') w += 4;
+    for (const poi of eligible) {
+      const emptyBonus = Math.max(1, ZONE_CAPS[poi.zone] - occ[poi.zone] + 1);
+      let w = emptyBonus * 2;
+      if (poi.kind === 'drink') w += (this.branchBias.water_drought ?? 0) * 2;
+      if (poi.id === 'log_inspect') w += (this.branchBias.lightning_fear ?? 0) * 2;
+      if (poi.kind === 'spear') w += (this.branchBias.spear_chaos ?? 0) * 2;
+      if (poi.kind === 'fish') w += (this.branchBias.fish_cooking ?? 0) * 2;
       for (let k = 0; k < w; k += 1) weighted.push(poi);
     }
 
@@ -302,13 +407,14 @@ export class AgentAI {
   }
 
   private startWanderToPoi(npc: CavemanNPC): void {
-    // After 2-3 POI cycles, chance to walk off-screen via forest edge & circulate back!
     if (npc.cyclesDone >= 2 && npc.id !== 'shiver_1' && Math.random() < 0.34) {
       const portalIdx = Math.floor(Math.random() * EDGE_PORTALS.length);
       const portal = EDGE_PORTALS[portalIdx];
       npc.exitPortalIndex = portalIdx;
       npc.state = 'EXITING';
+      npc.currentAction = 'walking';
       npc.stateLockTimer = 2.5;
+      npc.stuckTimer = 0;
       npc.activePoi = null;
       const toEdge = this.navGrid.findPath(npc.x, npc.y, portal.entry.x, portal.entry.y);
       npc.path = [...toEdge, portal.offscreen];
@@ -316,22 +422,26 @@ export class AgentAI {
       return;
     }
 
-    const poi = this.pickPoiForNpc(npc);
+    const poi = this.pickZoneAwarePoi(npc);
     npc.activePoi = poi;
     npc.state = 'WANDER';
+    npc.currentAction = 'walking';
     npc.stateLockTimer = 2.5;
+    npc.stuckTimer = 0;
     npc.path = this.navGrid.findPath(npc.x, npc.y, poi.x, poi.y);
     npc.pathIndex = 0;
   }
 
   private enterAmbientAtPoi(npc: CavemanNPC): void {
     npc.state = 'AMBIENT_ACTION';
-    npc.stateTimer = 4.2 + Math.random() * 2.8; // 4.2-7.0s
-    npc.stateLockTimer = 2.8; // Minimum lock prevents flicker!
+    npc.stateTimer = 4.2 + Math.random() * 2.8;
+    npc.stateLockTimer = 2.8;
+    npc.stuckTimer = 0;
     npc.cyclesDone += 1;
 
     if (npc.activePoi) {
       npc.role = npc.activePoi.roleTag;
+      npc.currentAction = npc.activePoi.actionType;
       npc.facing = npc.activePoi.facing;
       npc.rig.setFacing(npc.facing);
       if (npc.activePoi.kind === 'drink') npc.rig.setProp('cup');
@@ -353,7 +463,17 @@ export class AgentAI {
       npc.state = 'CHOREOGRAPHED';
       npc.stateLockTimer = 3.0;
       npc.role = 'water_drinker';
-      npc.activePoi = { id: 'choreo_drink', kind: 'drink', x: slot.x, y: slot.y, facing: slot.facing, roleTag: 'water_drinker' };
+      npc.currentAction = 'drinking';
+      npc.activePoi = {
+        id: 'choreo_drink',
+        zone: 'center_pond',
+        kind: 'drink',
+        x: slot.x,
+        y: slot.y,
+        facing: slot.facing,
+        roleTag: 'water_drinker',
+        actionType: 'drinking',
+      };
       npc.rig.setProp('cup');
       npc.path = this.navGrid.findPath(npc.x, npc.y, slot.x, slot.y);
       npc.pathIndex = 0;
@@ -376,10 +496,10 @@ export class AgentAI {
     onSpearThrow: (x0: number, y0: number, x1: number, y1: number) => void
   ): void {
     const panicSymbols = ['😱', '💢', '!'];
-    // Arm the whole tribe with spears and trigger frantic panic chase!
     for (const npc of this.npcs) {
       if (!npc.spawned || npc.state === 'COLLAPSED') continue;
       npc.state = 'PANIC';
+      npc.currentAction = 'waving_spear';
       npc.rig.setProp('spear');
       const pt = this.navGrid.getRandomWalkablePoint();
       npc.path = this.navGrid.findPath(npc.x, npc.y, pt.x, pt.y);
@@ -408,7 +528,7 @@ export class AgentAI {
     const victim = this.getNpcById('log_curious');
     if (victim && victim.spawned) {
       victim.state = 'CHOREOGRAPHED';
-      victim.path = this.navGrid.findPath(victim.x, victim.y, 152, 344);
+      victim.path = this.navGrid.findPath(victim.x, victim.y, 152, 332);
       victim.pathIndex = 0;
       this.showBubble(victim, '😱', 2.4);
       this.scene.time.delayedCall(620, () => {
@@ -467,6 +587,7 @@ export class AgentAI {
   collapseNpc(npc: CavemanNPC): void {
     if (npc.state === 'COLLAPSED') return;
     npc.state = 'COLLAPSED';
+    npc.currentAction = 'idle';
     npc.path = [];
   }
 
@@ -477,20 +598,37 @@ export class AgentAI {
       const def = this.episode.npcs[i];
       const portal = EDGE_PORTALS[i % EDGE_PORTALS.length];
       const startPos = def.spawnInitial
-        ? this.navGrid.findNearestWalkable(def.x, def.y)
+        ? { x: EDGE_PORTALS[3].offscreen.x, y: EDGE_PORTALS[3].offscreen.y }
         : { x: portal.offscreen.x, y: portal.offscreen.y };
+
+      const initialPoi = def.spawnInitial ? WORLD_POIS.find((p) => p.id === 'drink_ne')! : null;
 
       npc.x = startPos.x;
       npc.y = startPos.y;
+      npc.lastCheckX = startPos.x;
+      npc.lastCheckY = startPos.y;
       npc.role = def.role;
+      npc.currentAction = 'walking';
       npc.spawned = def.spawnInitial;
       npc.cyclesDone = 0;
-      npc.state = def.spawnInitial ? 'AMBIENT_ACTION' : 'ENTERING';
-      npc.activePoi = def.spawnInitial ? WORLD_POIS.find((p) => p.id === 'drink_ne') ?? null : null;
-      npc.stateTimer = def.spawnInitial ? 5.2 : 0;
-      npc.stateLockTimer = 2.8;
+      npc.state = 'ENTERING';
+      npc.activePoi = initialPoi;
+      npc.stateTimer = 0;
+      npc.stateLockTimer = 2.5;
+      npc.stuckTimer = 0;
       npc.chatCooldown = 3 + Math.random() * 4;
-      npc.path = [];
+      npc.path =
+        def.spawnInitial && initialPoi
+          ? [
+              EDGE_PORTALS[3].entry,
+              ...this.navGrid.findPath(
+                EDGE_PORTALS[3].entry.x,
+                EDGE_PORTALS[3].entry.y,
+                initialPoi.x,
+                initialPoi.y
+              ),
+            ]
+          : [];
       npc.pathIndex = 0;
       npc.reactTimer = 0;
       npc.reactBubble.setVisible(false);
@@ -515,10 +653,12 @@ export class AgentAI {
         if (b.state !== 'WANDER' && b.state !== 'IDLE') continue;
 
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (dist < 36 && Math.random() < 0.05) {
+        if (dist < 38 && dist > 16 && Math.random() < 0.05) {
           const dur = 2.5 + Math.random() * 1.0;
           a.state = 'CHAT';
           b.state = 'CHAT';
+          a.currentAction = 'chatting';
+          b.currentAction = 'chatting';
           a.stateTimer = dur;
           b.stateTimer = dur;
           a.stateLockTimer = 2.5;
@@ -540,6 +680,36 @@ export class AgentAI {
     }
   }
 
+  /**
+   * Soft peer separation (min 28px) that gently nudges overlapping on-screen NPCs apart
+   * without jitter/flicker, immediately clamped by NavGrid hard collision.
+   */
+  private applySoftSeparation(dt: number): void {
+    const minSep = 28;
+    for (let i = 0; i < this.npcs.length; i += 1) {
+      const a = this.npcs[i];
+      if (!a.spawned || a.state === 'COLLAPSED' || a.state === 'ENTERING' || a.state === 'EXITING') continue;
+
+      for (let j = i + 1; j < this.npcs.length; j += 1) {
+        const b = this.npcs[j];
+        if (!b.spawned || b.state === 'COLLAPSED' || b.state === 'ENTERING' || b.state === 'EXITING') continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.1 && dist < minSep) {
+          const push = Math.min(24 * dt, (minSep - dist) * 0.32);
+          const nx = dx / dist;
+          const ny = dy / dist;
+          a.x -= nx * push * 0.5;
+          a.y -= ny * push * 0.5;
+          b.x += nx * push * 0.5;
+          b.y += ny * push * 0.5;
+        }
+      }
+    }
+  }
+
   private followPath(npc: CavemanNPC, speed: number, dt: number): boolean {
     if (npc.pathIndex >= npc.path.length) return false;
     const target = npc.path[npc.pathIndex];
@@ -547,7 +717,7 @@ export class AgentAI {
     const dy = target.y - npc.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist < 4) {
+    if (dist < 5) {
       npc.x = target.x;
       npc.y = target.y;
       npc.pathIndex += 1;
@@ -589,24 +759,33 @@ export class AgentAI {
       if (npc.state === 'ENTERING') {
         const moving = this.followPath(npc, npc.walkSpeed * 1.15, dtSeconds);
         pose = moving ? 'walk' : 'idle';
+        npc.currentAction = 'walking';
         if (!moving) {
           this.enterAmbientAtPoi(npc);
         }
       } else if (npc.state === 'EXITING') {
         const moving = this.followPath(npc, npc.walkSpeed * 1.1, dtSeconds);
         pose = moving ? 'walk' : 'idle';
+        npc.currentAction = 'walking';
         if (!moving) {
-          // Re-enter smoothly from a DIFFERENT off-screen forest portal!
-          const nextIdx = (npc.exitPortalIndex + 1 + Math.floor(Math.random() * (EDGE_PORTALS.length - 1))) % EDGE_PORTALS.length;
+          const nextIdx =
+            (npc.exitPortalIndex + 1 + Math.floor(Math.random() * (EDGE_PORTALS.length - 1))) %
+            EDGE_PORTALS.length;
           const nextPortal = EDGE_PORTALS[nextIdx];
           npc.x = nextPortal.offscreen.x;
           npc.y = nextPortal.offscreen.y;
           npc.cyclesDone = 0;
           npc.state = 'ENTERING';
+          npc.currentAction = 'walking';
           npc.stateLockTimer = 2.6;
-          const destPoi = this.pickPoiForNpc(npc);
+          const destPoi = this.pickZoneAwarePoi(npc);
           npc.activePoi = destPoi;
-          const toPoi = this.navGrid.findPath(nextPortal.entry.x, nextPortal.entry.y, destPoi.x, destPoi.y);
+          const toPoi = this.navGrid.findPath(
+            nextPortal.entry.x,
+            nextPortal.entry.y,
+            destPoi.x,
+            destPoi.y
+          );
           npc.path = [nextPortal.entry, ...toPoi];
           npc.pathIndex = 0;
         }
@@ -638,11 +817,13 @@ export class AgentAI {
       } else if (npc.state === 'WANDER') {
         const moving = this.followPath(npc, npc.walkSpeed, dtSeconds);
         pose = moving ? 'walk' : 'idle';
+        npc.currentAction = npc.defaultRole === 'spear_hunter' ? 'waving_spear' : 'walking';
         if (!moving) {
           this.enterAmbientAtPoi(npc);
         }
       } else if (npc.state === 'IDLE') {
         pose = 'idle';
+        npc.currentAction = 'idle';
         npc.stateTimer -= dtSeconds;
         npc.glanceTimer -= dtSeconds;
         if (npc.glanceTimer <= 0) {
@@ -664,11 +845,11 @@ export class AgentAI {
 
         npc.stateTimer -= dtSeconds;
         if (npc.stateTimer <= 0 && npc.stateLockTimer <= 0) {
-          // Transition to short IDLE (1.5-3s) or directly WANDER to next POI
           npc.rig.setProp(npc.defaultRole === 'spear_hunter' ? 'spear' : 'none');
-          if (Math.random() < 0.45) {
+          if (Math.random() < 0.4) {
             npc.state = 'IDLE';
-            npc.stateTimer = 1.6 + Math.random() * 1.4;
+            npc.currentAction = 'idle';
+            npc.stateTimer = 1.5 + Math.random() * 1.5;
             npc.stateLockTimer = 2.5;
           } else {
             this.startWanderToPoi(npc);
@@ -676,28 +857,57 @@ export class AgentAI {
         }
       } else if (npc.state === 'CHAT') {
         pose = 'chat';
+        npc.currentAction = 'chatting';
         npc.stateTimer -= dtSeconds;
         if (npc.stateTimer <= 0 && npc.stateLockTimer <= 0) {
           this.startWanderToPoi(npc);
         }
       }
 
+      // 1-second anti-stuck recovery for any moving villager
+      if (npc.state === 'WANDER' || npc.state === 'PANIC') {
+        const moved = Math.hypot(npc.x - npc.lastCheckX, npc.y - npc.lastCheckY);
+        if (moved < 5) {
+          npc.stuckTimer += dtSeconds;
+          if (npc.stuckTimer >= 1.0) {
+            npc.stuckTimer = 0;
+            this.startWanderToPoi(npc);
+          }
+        } else {
+          npc.stuckTimer = 0;
+          npc.lastCheckX = npc.x;
+          npc.lastCheckY = npc.y;
+        }
+      }
+
+      npc.rig.updatePose(pose, npc.animPhase, dtSeconds);
+    }
+
+    // Apply soft peer separation, then HARD per-frame NavGrid collision safety
+    this.applySoftSeparation(dtSeconds);
+
+    for (const npc of this.npcs) {
+      if (!npc.spawned) continue;
+      const isOffscreenPortal =
+        (npc.state === 'ENTERING' || npc.state === 'EXITING') &&
+        (npc.x < 16 || npc.x > 374 || npc.y > 734);
+      if (!isOffscreenPortal) {
+        const safe = this.navGrid.enforceWalkable(npc.x, npc.y);
+        npc.x = safe.x;
+        npc.y = safe.y;
+      }
       npc.container.setPosition(npc.x, npc.y);
       npc.container.setDepth(Math.round(npc.y));
-      npc.rig.updatePose(pose, npc.animPhase, dtSeconds);
     }
   }
 
+  /**
+   * Strict RectangleToRectangle intersection test for Entity-First capture.
+   */
   getNpcsInRect(rect: Phaser.Geom.Rectangle): CavemanNPC[] {
     return this.npcs.filter((npc) => {
       if (!npc.spawned || npc.state === 'COLLAPSED') return false;
-      const bodyCenterY = npc.y - 18;
-      return (
-        npc.x >= rect.left - 8 &&
-        npc.x <= rect.right + 8 &&
-        bodyCenterY >= rect.top - 10 &&
-        bodyCenterY <= rect.bottom + 10
-      );
+      return Phaser.Geom.Intersects.RectangleToRectangle(rect, this.getNpcBounds(npc));
     });
   }
 }
