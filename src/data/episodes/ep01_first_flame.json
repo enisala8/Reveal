@@ -53,8 +53,8 @@
       "skin": "warm",
       "hair": "dark",
       "beard": true,
-      "x": 242,
-      "y": 382,
+      "x": 248,
+      "y": 402,
       "behavior": "drink",
       "prop": "cup"
     },
@@ -66,8 +66,8 @@
       "skin": "pale_cold",
       "hair": "wet_black",
       "beard": false,
-      "x": 134,
-      "y": 494,
+      "x": 128,
+      "y": 524,
       "behavior": "shiver",
       "prop": "wet"
     },

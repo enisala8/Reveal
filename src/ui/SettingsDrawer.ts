@@ -68,80 +68,21 @@ export class SettingsDrawer {
   }
 
   private buildPanelGraphics(): void {
-    const g = this.scene.add.graphics();
     const w = 374;
-    const h = 236;
-
-    // Outer drop shadow
-    g.fillStyle(0x120d08, 0.35);
-    g.fillRoundedRect(-w / 2, 4, w, h, 14);
-
-    // Timber wood frame
-    g.fillStyle(0x9a6b3d, 1);
-    g.lineStyle(2.4, INK, 1);
-    g.fillRoundedRect(-w / 2, 0, w, h, 12);
-    g.strokeRoundedRect(-w / 2, 0, w, h, 12);
-
-    // Warm parchment interior
-    g.fillStyle(0xf1e2c1, 1);
-    g.lineStyle(1.9, INK, 1);
-    g.fillRoundedRect(-w / 2 + 12, 16, w - 24, h - 22, 7);
-    g.strokeRoundedRect(-w / 2 + 12, 16, w - 24, h - 22, 7);
-
-    // Corner rivets
-    g.fillStyle(0x74695c, 1);
-    for (const [rx, ry] of [
-      [-w / 2 + 21, 25],
-      [w / 2 - 21, 25],
-      [-w / 2 + 21, h - 18],
-      [w / 2 - 21, h - 18],
-    ]) {
-      g.fillCircle(rx, ry, 3);
-      g.strokeCircle(rx, ry, 3);
-    }
-
-    // Bone-decorated stone header banner: SETTINGS
-    const drawCrossedBones = (bx: number): void => {
-      g.fillStyle(0xf7efd8, 1);
-      g.lineStyle(1.8, INK, 1);
-      // Bone bar
-      g.fillRoundedRect(bx - 16, -6, 32, 10, 4);
-      g.strokeRoundedRect(bx - 16, -6, 32, 10, 4);
-      // Bone knobs
-      for (const [kx, ky] of [
-        [bx - 16, -7],
-        [bx - 16, 4],
-        [bx + 16, -7],
-        [bx + 16, 4],
-      ]) {
-        g.fillCircle(kx, ky, 4.5);
-        g.strokeCircle(kx, ky, 4.5);
-      }
-    };
-    drawCrossedBones(-66);
-    drawCrossedBones(66);
-
-    g.fillStyle(0xc8c0b1, 1);
-    g.lineStyle(2.2, INK, 1);
-    g.fillRoundedRect(-64, -18, 128, 36, 10);
-    g.strokeRoundedRect(-64, -18, 128, 36, 10);
-
-    const headerText = this.scene.add
-      .text(0, 0, 'SETTINGS', {
-        fontFamily: 'Fredoka, Nunito, sans-serif',
-        fontSize: '19px',
-        fontStyle: '700',
-        color: '#2b1e14',
-      })
-      .setOrigin(0.5);
+    const h = 252;
 
     // Invisible blocker so dragging inside settings never starts capture
-    const blocker = this.scene.add.rectangle(0, h / 2, w, h, 0x000000, 0).setInteractive();
+    const blocker = this.scene.add.rectangle(0, h / 2 - 8, w, h, 0x000000, 0).setInteractive();
     blocker.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       pointer.event?.stopPropagation();
     });
 
-    this.panel.add([blocker, g, headerText]);
+    // Hand-painted raster wooden parchment Settings Drawer + bone SETTINGS header
+    const panelImg = this.scene.add
+      .image(0, h / 2 - 14, 'ui_settings_drawer')
+      .setDisplaySize(w, h);
+
+    this.panel.add([blocker, panelImg]);
   }
 
   private buildControls(): void {

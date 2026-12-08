@@ -12,16 +12,6 @@ import { EraTooltip } from '../ui/EraTooltip';
 import { SettingsDrawer } from '../ui/SettingsDrawer';
 import { SnapshotPopup } from '../ui/SnapshotPopup';
 
-interface SwimmingFish {
-  sprite: Phaser.GameObjects.Image;
-  cx: number;
-  cy: number;
-  rx: number;
-  ry: number;
-  angle: number;
-  speed: number;
-}
-
 const VIEWFINDER_SIZE = 112;
 
 export class GameScene extends Phaser.Scene {
@@ -36,7 +26,6 @@ export class GameScene extends Phaser.Scene {
   // World ambiance
   private pondRippleGfx!: Phaser.GameObjects.Graphics;
   private rippleTime = 0;
-  private fishes: SwimmingFish[] = [];
 
   // Cave wall etching layer
   private caveWallEtchings!: Phaser.GameObjects.Container;
@@ -70,12 +59,11 @@ export class GameScene extends Phaser.Scene {
     this.episode = episode1Raw as EpisodeConfig;
     this.worldState = new WorldStateMachine(this.episode);
 
-    // 1. Stylized 2.5D Prehistoric Clearing Background
-    this.add.image(195, 422, 'bg_ep01_clearing').setDisplaySize(390, 844).setDepth(0);
+    // 1. Real Hand-Painted 2.5D Prehistoric Clearing Background
+    this.add.image(195, 422, 'bg_ep01_empty').setDisplaySize(390, 844).setDepth(0);
 
-    // 2. Animated Pond Ripples & Swimming Fish
+    // 2. Subtle Animated Pond Ripples
     this.pondRippleGfx = this.add.graphics().setDepth(20);
-    this.spawnPondFish();
 
     // 3. Cave Wall Etchings Container (upper-right sandstone alcove)
     this.caveWallEtchings = this.add.container(0, 0).setDepth(30);
@@ -112,22 +100,6 @@ export class GameScene extends Phaser.Scene {
       for (const unsub of this.unsubscribers) unsub();
       this.unsubscribers = [];
     });
-  }
-
-  private spawnPondFish(): void {
-    const configs = [
-      { cx: 184, cy: 454, rx: 32, ry: 12, angle: 0.4, speed: 0.55 },
-      { cx: 224, cy: 486, rx: 28, ry: 11, angle: 3.1, speed: -0.48 },
-      { cx: 204, cy: 432, rx: 24, ry: 8, angle: 1.8, speed: 0.42 },
-    ];
-    for (const cfg of configs) {
-      const sprite = this.add
-        .image(cfg.cx, cfg.cy, 'pond_fish')
-        .setDisplaySize(22, 12)
-        .setAlpha(0.76)
-        .setDepth(25);
-      this.fishes.push({ sprite, ...cfg });
-    }
   }
 
   private buildViewfinder(): void {
@@ -671,17 +643,6 @@ export class GameScene extends Phaser.Scene {
 
     // Update living caveman NPCs
     this.agentAI.update(dt);
-
-    // Update swimming fish in pond
-    for (const fish of this.fishes) {
-      fish.angle += fish.speed * dt;
-      const nextX = fish.cx + Math.cos(fish.angle) * fish.rx;
-      const nextY = fish.cy + Math.sin(fish.angle) * fish.ry;
-      const dx = nextX - fish.sprite.x;
-      const dy = nextY - fish.sprite.y;
-      fish.sprite.setPosition(nextX, nextY);
-      fish.sprite.setRotation(Math.atan2(dy, dx));
-    }
 
     // Subtle animated pond ripples around drinking spot & center
     this.rippleTime += dt;

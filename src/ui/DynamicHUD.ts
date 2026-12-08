@@ -16,14 +16,11 @@ export class DynamicHUD {
     this.container = scene.add.container(0, 0);
     this.container.setDepth(1000);
 
-    // 1. Top-Left Painted / Death Parchment Badge
-    const badgeX = 82;
-    const badgeY = 50;
-    const badgeBg = scene.add.image(badgeX, badgeY, 'hud_badge_bg').setDisplaySize(148, 84);
-    const avatar = scene.add.image(40, 50, 'hud_painter_avatar').setDisplaySize(54, 54);
+    // 1. Top-Left Hand-Painted Painted / Death Parchment Badge
+    const badgeImg = scene.add.image(82, 50, 'hud_badge').setDisplaySize(148, 81);
 
     this.paintedText = scene.add
-      .text(72, 37, 'Painted: 0', {
+      .text(75, 39, 'Painted: 0', {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '13.5px',
         fontStyle: '800',
@@ -32,7 +29,7 @@ export class DynamicHUD {
       .setOrigin(0, 0.5);
 
     this.deathText = scene.add
-      .text(72, 60, 'Death: 0', {
+      .text(75, 60, 'Death: 0', {
         fontFamily: 'Nunito, sans-serif',
         fontSize: '13.5px',
         fontStyle: '800',
@@ -40,11 +37,11 @@ export class DynamicHUD {
       })
       .setOrigin(0, 0.5);
 
-    this.container.add([badgeBg, avatar, this.paintedText, this.deathText]);
+    this.container.add([badgeImg, this.paintedText, this.deathText]);
 
-    // 2. Top-Center 10.000 BC Circular Sun-Dial (toggles Era Tooltip)
-    this.sundialContainer = scene.add.container(195, 58);
-    const dialImg = scene.add.image(0, 0, 'hud_sundial').setDisplaySize(104, 108);
+    // 2. Top-Center 10.000 BC Circular Carved Stone Sun-Dial (toggles Era Tooltip)
+    this.sundialContainer = scene.add.container(195, 56);
+    const dialImg = scene.add.image(0, 0, 'hud_sundial').setDisplaySize(96, 100);
     const dialLabel = scene.add
       .text(0, 32, eraDate, {
         fontFamily: 'Fredoka, Nunito, sans-serif',
@@ -68,11 +65,22 @@ export class DynamicHUD {
 
     this.container.add(this.sundialContainer);
 
-    // 3. Bottom Parchment Bar + 4 Sculpted Stone/Gold/Wood Icon Buttons
-    const barBg = scene.add.image(195, 790, 'hud_bottom_bar').setDisplaySize(384, 108);
+    // Gentle pulse once at level start (per GDD Section 4B)
+    scene.time.delayedCall(600, () => {
+      scene.tweens.add({
+        targets: this.sundialContainer,
+        scale: 1.07,
+        duration: 420,
+        yoyo: true,
+        ease: 'Sine.easeInOut',
+      });
+    });
+
+    // 3. Bottom Hand-Painted Wooden Parchment Bar + 4 Sculpted Stone/Wood Icon Buttons
+    const barBg = scene.add.image(195, 788, 'hud_bottom_bar').setDisplaySize(382, 114);
     this.container.add(barBg);
 
-    const btnY = 790;
+    const btnY = 788;
     this.settingsBtn = this.makeBarButton(66, btnY, 'btn_settings', () => {
       eventBus.emit('hud:toggle-settings');
     });
@@ -86,7 +94,7 @@ export class DynamicHUD {
       eventBus.emit('hud:gallery');
     });
 
-    // Listen to live counter updates
+    // Live counter updates
     eventBus.on('hud:stats-changed', ({ painted, deaths }) => {
       this.updateStats(painted, deaths);
     });
@@ -98,7 +106,7 @@ export class DynamicHUD {
     textureKey: string,
     onPress: () => void
   ): Phaser.GameObjects.Image {
-    const btn = this.scene.add.image(x, y, textureKey).setDisplaySize(70, 70);
+    const btn = this.scene.add.image(x, y, textureKey).setDisplaySize(68, 68);
     btn.setInteractive({ useHandCursor: true });
     btn.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       pointer.event?.stopPropagation();
@@ -125,7 +133,7 @@ export class DynamicHUD {
 
   setSettingsActive(active: boolean): void {
     this.settingsBtn.setTexture(active ? 'btn_settings_active' : 'btn_settings');
-    this.settingsBtn.setDisplaySize(70, 70);
+    this.settingsBtn.setDisplaySize(active ? 74 : 68, active ? 74 : 68);
   }
 
   updateStats(painted: number, deaths: number): void {
@@ -145,12 +153,8 @@ export class DynamicHUD {
     }
   }
 
-  /**
-   * Returns true if pointer coordinates fall inside top HUD or bottom bar,
-   * preventing accidental frame captures when tapping UI controls.
-   */
   isPointInHUD(x: number, y: number): boolean {
-    if (y >= 732) return true;
+    if (y >= 730) return true;
     if (y <= 108 && x <= 254) return true;
     return false;
   }

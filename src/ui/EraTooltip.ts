@@ -2,17 +2,18 @@ import Phaser from 'phaser';
 import type { EpisodeConfig } from '../simulation/WorldStateMachine';
 
 /**
- * Minimalist borderless off-white Era Tooltip bubble triggered by tapping `10.000 BC`
- * Matching docs/references/ref_era_tooltip.jpg.
+ * Minimalist borderless off-white Era Tooltip bubble triggered by tapping `10.000 BC`.
+ * Auto-fades after 4.5s or dismisses immediately on tap anywhere (GDD Section 4B).
  */
 export class EraTooltip {
   private scene: Phaser.Scene;
   public readonly container: Phaser.GameObjects.Container;
   public isOpen = false;
+  private autoHideTimer: Phaser.Time.TimerEvent | null = null;
 
   constructor(scene: Phaser.Scene, tooltip: EpisodeConfig['tooltip']) {
     this.scene = scene;
-    this.container = scene.add.container(195, 118);
+    this.container = scene.add.container(195, 114);
     this.container.setDepth(1200);
     this.container.setVisible(false);
     this.container.setAlpha(0);
@@ -24,9 +25,9 @@ export class EraTooltip {
     // Soft ambient shadow
     bg.fillStyle(0x16110c, 0.22);
     bg.fillRoundedRect(-w / 2, 10, w, h, 14);
-    // Upward pointer triangle + crisp borderless off-white body
-    bg.fillStyle(0xfaf6ec, 0.99);
-    bg.fillTriangle(0, -1, -10, 9, 10, 9);
+    // Tiny upward pointer + completely borderless soft off-white body
+    bg.fillStyle(0xfaf6ec, 0.97);
+    bg.fillTriangle(0, -1, -9, 9, 9, 9);
     bg.fillRoundedRect(-w / 2, 7, w, h, 14);
 
     const heading = scene.add
@@ -56,7 +57,14 @@ export class EraTooltip {
       })
       .setOrigin(0.5);
 
-    this.container.add([bg, heading, desc, goal]);
+    // Tapping the tooltip itself also dismisses it cleanly
+    const hit = scene.add.rectangle(0, 49, w, h, 0x000000, 0).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      pointer.event?.stopPropagation();
+      this.close();
+    });
+
+    this.container.add([bg, heading, desc, goal, hit]);
   }
 
   toggle(): void {
@@ -70,21 +78,28 @@ export class EraTooltip {
   open(): void {
     if (this.isOpen) return;
     this.isOpen = true;
+    this.cancelTimer();
     this.container.setVisible(true);
     this.container.setScale(0.92);
-    this.container.setY(112);
+    this.container.setY(108);
     this.scene.tweens.killTweensOf(this.container);
     this.scene.tweens.add({
       targets: this.container,
       alpha: 1,
       scale: 1,
-      y: 118,
+      y: 114,
       duration: 180,
       ease: 'Back.easeOut',
+    });
+
+    // Auto-fade after 4.5s
+    this.autoHideTimer = this.scene.time.delayedCall(4500, () => {
+      this.close();
     });
   }
 
   close(): void {
+    this.cancelTimer();
     if (!this.isOpen) return;
     this.isOpen = false;
     this.scene.tweens.killTweensOf(this.container);
@@ -92,8 +107,8 @@ export class EraTooltip {
       targets: this.container,
       alpha: 0,
       scale: 0.94,
-      y: 112,
-      duration: 130,
+      y: 108,
+      duration: 140,
       ease: 'Quad.easeIn',
       onComplete: () => {
         if (!this.isOpen) {
@@ -101,5 +116,12 @@ export class EraTooltip {
         }
       },
     });
+  }
+
+  private cancelTimer(): void {
+    if (this.autoHideTimer) {
+      this.autoHideTimer.remove(false);
+      this.autoHideTimer = null;
+    }
   }
 }
