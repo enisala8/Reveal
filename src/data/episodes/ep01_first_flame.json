@@ -7,7 +7,7 @@
   "tooltip": {
     "heading": "THE COLD DAWN",
     "description": "Nights are freezing and the tribe lives by instinct.",
-    "goal": "Goal: Spark their love for the first flame."
+    "goal": "Goal: Shape their culture toward warmth or community."
   },
   "world": {
     "width": 390,
@@ -83,12 +83,7 @@
       "y": 276,
       "behavior": "patrol",
       "facing": "right",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 104, "y": 276 },
-        { "x": 162, "y": 266 },
-        { "x": 134, "y": 298 }
-      ]
+      "spawnInitial": false
     },
     {
       "id": "spear_2",
@@ -99,12 +94,7 @@
       "y": 546,
       "behavior": "patrol",
       "facing": "right",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 66, "y": 544 },
-        { "x": 92, "y": 584 },
-        { "x": 58, "y": 496 }
-      ]
+      "spawnInitial": false
     },
     {
       "id": "fisher_1",
@@ -115,12 +105,7 @@
       "y": 514,
       "behavior": "patrol",
       "facing": "left",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 318, "y": 514 },
-        { "x": 302, "y": 532 },
-        { "x": 324, "y": 496 }
-      ]
+      "spawnInitial": false
     },
     {
       "id": "warm_woman",
@@ -153,12 +138,7 @@
       "y": 326,
       "behavior": "patrol",
       "facing": "left",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 164, "y": 326 },
-        { "x": 182, "y": 356 },
-        { "x": 146, "y": 318 }
-      ]
+      "spawnInitial": false
     },
     {
       "id": "meadow_1",
@@ -169,12 +149,7 @@
       "y": 644,
       "behavior": "patrol",
       "facing": "left",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 286, "y": 644 },
-        { "x": 238, "y": 668 },
-        { "x": 308, "y": 612 }
-      ]
+      "spawnInitial": false
     },
     {
       "id": "meadow_2",
@@ -185,12 +160,7 @@
       "y": 632,
       "behavior": "patrol",
       "facing": "right",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 164, "y": 632 },
-        { "x": 212, "y": 654 },
-        { "x": 138, "y": 662 }
-      ]
+      "spawnInitial": false
     },
     {
       "id": "cave_elder",
@@ -201,12 +171,7 @@
       "y": 248,
       "behavior": "patrol",
       "facing": "right",
-      "spawnInitial": false,
-      "waypoints": [
-        { "x": 204, "y": 248 },
-        { "x": 246, "y": 282 },
-        { "x": 220, "y": 260 }
-      ]
+      "spawnInitial": false
     }
   ],
   "initialFlags": {
@@ -217,146 +182,148 @@
     "fish_on_bank": false,
     "fish_roasted": false,
     "pond_dried": false,
-    "fire_extinguished": false
+    "fire_extinguished": false,
+    "baby_born": false
   },
   "branches": {
-    "spear_chaos": {
-      "id": "spear_chaos",
-      "name": "Spear / Chaos",
-      "triggerTags": ["spear_hunter", "spear_in_tree"],
-      "endingId": "chaos",
+    "children_of_fire": {
+      "id": "children_of_fire",
+      "name": "Children of the Flame",
+      "triggerTags": ["shivering_wet", "burning_log", "fish_thrower", "pond_fish", "fish_bank", "roasted_fish"],
+      "endingId": "children_of_fire",
+      "countersBranch": "taboo_of_dark",
       "stages": {
         "1": {
-          "caption": "Sharp stick technology is really taking off!",
-          "setFlags": {}
+          "caption": "Warmth! The tribe gathers curiously around the glowing spark.",
+          "setFlags": { "tree_burning": true, "fish_floating": true }
         },
         "2": {
-          "caption": "Bullseye! Now everyone wants to throw pointy things.",
-          "setFlags": { "spear_in_tree": true }
+          "caption": "Torches and sizzling fish! Fire is officially the hottest trend.",
+          "setFlags": { "fish_on_bank": true, "fish_roasted": true }
         },
         "3": {
-          "caption": "Uh oh... nobody invented safety regulations yet!",
+          "caption": "The whole valley celebrates humanity's first warm hearth!",
           "setFlags": {}
         }
       }
     },
-    "lightning_fear": {
-      "id": "lightning_fear",
-      "name": "Lightning / Fear",
-      "triggerTags": ["fallen_log", "log_observer", "burning_log"],
-      "endingId": "pyrophobia",
+    "taboo_of_dark": {
+      "id": "taboo_of_dark",
+      "name": "Taboo of the Dark",
+      "triggerTags": ["log_observer", "fallen_log"],
+      "endingId": "taboo_of_dark",
       "stages": {
         "1": {
-          "caption": "A dry fallen log under an awfully moody sky...",
-          "setFlags": {}
-        },
-        "2": {
-          "caption": "ZAP! The sky just delivered humanity's first spark!",
+          "caption": "Ouch! One singed finger and whispers of fire-fear begin...",
           "setFlags": { "tree_burning": true }
         },
+        "2": {
+          "caption": "Fire panic is spreading! Villagers eye the flames with dread.",
+          "setFlags": {}
+        },
         "3": {
-          "caption": "Too close! Curiosity just met third-degree regret.",
+          "caption": "Put it out! The tribe rushes to drown the flame forever!",
           "setFlags": { "fire_extinguished": true }
         }
       }
     },
-    "wet_warmth": {
-      "id": "wet_warmth",
-      "name": "Wet / Warmth",
-      "triggerTags": ["shivering_wet"],
-      "endingId": "warmth",
-      "crossroadFlag": "tree_burning",
+    "first_war": {
+      "id": "first_war",
+      "name": "The First War",
+      "triggerTags": ["spear_hunter", "spear_in_tree"],
+      "endingId": "first_war",
       "stages": {
         "1": {
-          "caption": "Splash! Somebody just discovered cold water is cold.",
-          "setFlags": {}
+          "caption": "Sharp sticks are trending! Grumpy factions start to form...",
+          "setFlags": { "spear_in_tree": true }
         },
         "2": {
-          "caption": "He's freezing! If only there were something warm nearby...",
+          "caption": "Tempers flare across the clearing! One more spark and it's war.",
           "setFlags": {}
         },
         "3": {
-          "caption": "Wait—fire feels AMAZING when you're freezing wet!",
+          "caption": "All-out Stone Age chaos! Nobody invented diplomacy yet!",
           "setFlags": {}
         }
       }
     },
-    "fish_cooking": {
-      "id": "fish_cooking",
-      "name": "Fish / Cooking",
-      "triggerTags": ["fish_thrower", "pond_fish", "fish_bank", "roasted_fish"],
-      "endingId": "feast",
+    "first_village": {
+      "id": "first_village",
+      "name": "The First Village",
+      "triggerTags": ["hut_builder", "in_love", "chatting_pair", "wandering_villager"],
+      "endingId": "first_village",
+      "countersBranch": "first_war",
       "stages": {
         "1": {
-          "caption": "Nice aim! A stunned fish floats right to the surface.",
-          "setFlags": { "fish_floating": true }
+          "caption": "Sharing berries and stacking timber! Community is catching on.",
+          "setFlags": {}
         },
         "2": {
-          "caption": "Fresh catch on the bank... wait, why is the sky rumbling?",
-          "setFlags": { "fish_on_bank": true }
+          "caption": "Solidarity and love sweep the valley—a tiny new villager arrives!",
+          "setFlags": { "baby_born": true }
         },
         "3": {
-          "caption": "Lightning-seared fillet! Humanity just invented BBQ!",
-          "setFlags": { "fish_roasted": true }
+          "caption": "Together they built humanity's very first golden village!",
+          "setFlags": {}
         }
       }
     },
-    "water_drought": {
-      "id": "water_drought",
-      "name": "Water / Drought",
+    "great_drought": {
+      "id": "great_drought",
+      "name": "The Great Drought",
       "triggerTags": ["water_drinker"],
-      "endingId": "drought",
+      "endingId": "great_drought",
       "stages": {
         "1": {
-          "caption": "Did you want to remind them to drink 2 liters of water a day?",
+          "caption": "Hydration goes viral! 3–4 villagers gather as the pond dips slightly.",
           "setFlags": {}
         },
         "2": {
-          "caption": "Hydration is trending! Four villagers are chugging the pond.",
+          "caption": "6–7 drinkers at once! The pond is down to half—mud rims appear!",
           "setFlags": {}
         },
         "3": {
-          "caption": "Eight drinkers at once?! The pond just turned into cracked mud!",
+          "caption": "Not a drop left! The valley pond cracks completely dry!",
           "setFlags": { "pond_dried": true }
         }
       }
     }
   },
   "endings": {
-    "warmth": {
-      "id": "warmth",
+    "children_of_fire": {
+      "id": "children_of_fire",
       "type": "victory",
       "label": "VICTORY 1 OF 2",
-      "title": "FIRST FLAME: WARMTH",
-      "epilogue": "Seeing the shivering villager dry off by the burning log, the tribe falls in love with fire's warmth and builds humanity's very first campfire!"
+      "title": "CHILDREN OF THE FLAME",
+      "epilogue": "Curiosity beat fear. Gathering around glowing embers and roasted fish, the tribe embraced fire as the warm heart of humanity!"
     },
-    "feast": {
-      "id": "feast",
+    "first_village": {
+      "id": "first_village",
       "type": "victory",
       "label": "VICTORY 2 OF 2",
-      "title": "FIRST FLAME: FEAST",
-      "epilogue": "One bite of lightning-roasted fish changes history forever. The tribe embraces fire as the heart of every prehistoric feast!"
+      "title": "THE FIRST VILLAGE",
+      "epilogue": "Through shared harvests, love, and timber shelters, strangers became neighbors and founded humanity's first Golden Age village!"
     },
-    "chaos": {
-      "id": "chaos",
+    "taboo_of_dark": {
+      "id": "taboo_of_dark",
       "type": "bad",
       "label": "BAD ENDING 1 OF 3",
-      "title": "SPEAR CHAOS",
-      "epilogue": "Sharp sticks went viral a little too fast. Instead of discovering fire, the tribe invented prehistoric chaos."
+      "title": "TABOO OF THE DARK",
+      "epilogue": "Fear of a single burn spread across the tribe. They drowned the flames in pond water and chose the cold dark for ten thousand years."
     },
-    "pyrophobia": {
-      "id": "pyrophobia",
+    "first_war": {
+      "id": "first_war",
       "type": "bad",
       "label": "BAD ENDING 2 OF 3",
-      "title": "PYROPHOBIA",
-      "epilogue": "Panicked by the burn, the tribe doused the flames with pond water and swore off fire for another ten thousand years."
+      "title": "THE FIRST WAR",
+      "epilogue": "Anger went viral faster than wisdom. Pointy sticks divided the clearing into rival camps and sparked humanity's very first war."
     },
-    "drought": {
-      "id": "drought",
+    "great_drought": {
+      "id": "great_drought",
       "type": "bad",
       "label": "BAD ENDING 3 OF 3",
       "title": "THE GREAT DROUGHT",
-      "epilogue": "Viral hydration drained the entire valley dry. Turns out you really can overdo the 8-glasses-a-day trend."
+      "epilogue": "Viral hydration drained the valley dry. The cracked mud bed taught an unforgettable lesson about overdoing a trend."
     }
   }
 }

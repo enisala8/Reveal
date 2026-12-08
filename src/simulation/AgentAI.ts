@@ -418,15 +418,16 @@ export class AgentAI {
       eligible = WORLD_POIS.filter((poi) => poi.zone !== 'center_pond');
     }
 
-    // Prefer least-crowded zones + gentle branch bias
+    // Prefer least-crowded zones + gentle Cultural Wave bias
     const weighted: WorldPOI[] = [];
     for (const poi of eligible) {
       const emptyBonus = Math.max(1, ZONE_CAPS[poi.zone] - occ[poi.zone] + 1);
       let w = emptyBonus * 2;
-      if (poi.kind === 'drink') w += (this.branchBias.water_drought ?? 0) * 2;
-      if (poi.id === 'log_inspect') w += (this.branchBias.lightning_fear ?? 0) * 2;
-      if (poi.kind === 'spear') w += (this.branchBias.spear_chaos ?? 0) * 2;
-      if (poi.kind === 'fish') w += (this.branchBias.fish_cooking ?? 0) * 2;
+      if (poi.kind === 'drink') w += (this.branchBias.great_drought ?? 0) * 2;
+      if (poi.id === 'log_inspect') w += (this.branchBias.taboo_of_dark ?? 0) * 2;
+      if (poi.kind === 'spear') w += (this.branchBias.first_war ?? 0) * 2;
+      if (poi.kind === 'fish' || poi.kind === 'shiver') w += (this.branchBias.children_of_fire ?? 0) * 2;
+      if (poi.kind === 'build_hut' || poi.kind === 'pick_fruit') w += (this.branchBias.first_village ?? 0) * 2;
       for (let k = 0; k < w; k += 1) weighted.push(poi);
     }
 
