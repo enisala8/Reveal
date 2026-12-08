@@ -80,8 +80,8 @@ function detectFramedEntities(
     }
   }
 
-  // 2. Check ONLY visibly spawned active world props + painted cave wall (meta!) via strict RectangleToRectangle
-  const { fallenLog, leftTree, fishBank, pond, caveWall } = worldState.episode.world;
+  // 2. Check visibly spawned active world props + painted cave wall (meta!) via RectangleToRectangle
+  const { fallenLog, leftTree, fishBank, pond, caveWall, campfire } = worldState.episode.world;
 
   if (worldState.painted > 0 && primaryAction === 'boring') {
     const wallRect = new Phaser.Geom.Rectangle(caveWall.x, caveWall.y, caveWall.width, caveWall.height);
@@ -90,32 +90,49 @@ function detectFramedEntities(
     }
   }
 
+  // Generous hitbox for burning log / campfire so framing fire ALWAYS triggers reliably!
   if (worldState.flags.tree_burning) {
-    const fireRect = new Phaser.Geom.Rectangle(fallenLog.cx - 24, fallenLog.cy - 36, 48, 44);
+    const fireRect = new Phaser.Geom.Rectangle(fallenLog.cx - 48, fallenLog.cy - 48, 96, 86);
     if (Phaser.Geom.Intersects.RectangleToRectangle(rect, fireRect)) {
-      capturedTags.push('burning_log');
+      if (!capturedTags.includes('burning_log')) capturedTags.push('burning_log');
+      if (primaryAction === 'boring') primaryAction = 'burning_fire';
+    }
+  } else {
+    // Even before lightning strikes, framing the dry fallen log directly sparks curiosity about it!
+    const logRect = new Phaser.Geom.Rectangle(fallenLog.cx - 38, fallenLog.cy - 22, 76, 46);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, logRect)) {
+      if (!capturedTags.includes('fallen_log')) capturedTags.push('fallen_log');
       if (primaryAction === 'boring') primaryAction = 'inspecting_log';
     }
   }
 
+  if (worldState.flags.campfire_lit) {
+    const campRect = new Phaser.Geom.Rectangle(campfire.x - 44, campfire.y - 44, 88, 84);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(rect, campRect)) {
+      if (!capturedTags.includes('burning_log')) capturedTags.push('burning_log');
+      if (primaryAction === 'boring') primaryAction = 'burning_fire';
+    }
+  }
+
   if (worldState.flags.spear_in_tree) {
-    const spearRect = new Phaser.Geom.Rectangle(leftTree.x, leftTree.y - 22, 34, 34);
+    const spearRect = new Phaser.Geom.Rectangle(leftTree.x - 8, leftTree.y - 30, 52, 48);
     if (Phaser.Geom.Intersects.RectangleToRectangle(rect, spearRect)) {
-      capturedTags.push('spear_in_tree');
+      if (!capturedTags.includes('spear_in_tree')) capturedTags.push('spear_in_tree');
       if (primaryAction === 'boring') primaryAction = 'waving_spear';
     }
   }
 
   if (worldState.flags.fish_roasted || worldState.flags.fish_on_bank) {
-    const fishRect = new Phaser.Geom.Rectangle(fishBank.x - 18, fishBank.y - 18, 36, 36);
+    const fishRect = new Phaser.Geom.Rectangle(fishBank.x - 28, fishBank.y - 26, 56, 52);
     if (Phaser.Geom.Intersects.RectangleToRectangle(rect, fishRect)) {
-      capturedTags.push(worldState.flags.fish_roasted ? 'roasted_fish' : 'fish_bank');
+      const fTag = worldState.flags.fish_roasted ? 'roasted_fish' : 'fish_bank';
+      if (!capturedTags.includes(fTag)) capturedTags.push(fTag);
       if (primaryAction === 'boring') primaryAction = 'skipping_stone';
     }
   } else if (worldState.flags.fish_floating) {
-    const floatRect = new Phaser.Geom.Rectangle(pond.cx - 4, pond.cy - 14, 36, 28);
+    const floatRect = new Phaser.Geom.Rectangle(pond.cx - 12, pond.cy - 20, 52, 40);
     if (Phaser.Geom.Intersects.RectangleToRectangle(rect, floatRect)) {
-      capturedTags.push('pond_fish');
+      if (!capturedTags.includes('pond_fish')) capturedTags.push('pond_fish');
       if (primaryAction === 'boring') primaryAction = 'skipping_stone';
     }
   }

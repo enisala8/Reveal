@@ -84,9 +84,11 @@ export interface BroadcastTransition {
   spawnTribeNow: boolean;
 }
 
+export const MAX_ACTS = 4;
+
 /**
- * Cultural Waves State Machine (GDD v2.0):
- * - 5 Cultural Paths progressing through 3 escalating visual waves (no 1-shot minefield deaths!)
+ * 4-Act Branching Cultural Waves State Machine:
+ * - 5 Cultural Paths progressing through 4 distinct Acts (Spark -> Viral Spread -> Turning Point -> Climax)
  * - Counter-culture Pivot: framing peaceful/warm waves reverses early anger/fire-fear waves
  * - Full Metro Auto-Save export/restore support
  */
@@ -151,7 +153,7 @@ export class WorldStateMachine {
     if (!branchId) return null;
 
     const branch = this.episode.branches[branchId];
-    const nextStage = Math.min(3, this.branchStages[branchId] + 1);
+    const nextStage = Math.min(MAX_ACTS, this.branchStages[branchId] + 1);
     return branch.stages[String(nextStage)]?.caption ?? null;
   }
 
@@ -198,17 +200,17 @@ export class WorldStateMachine {
     const branch = this.episode.branches[branchId];
     let pivotedFrom: BranchId | null = null;
 
-    // Counter-Culture Pivot: framing a counter-branch at Wave 1/2 pulls back the opposing disaster wave!
+    // Counter-Culture Pivot: framing a counter-branch at Act 1-3 pulls back the opposing disaster wave!
     if (branch.countersBranch) {
       const opposed = branch.countersBranch;
-      if (this.branchStages[opposed] > 0 && this.branchStages[opposed] < 3) {
+      if (this.branchStages[opposed] > 0 && this.branchStages[opposed] < MAX_ACTS) {
         this.branchStages[opposed] -= 1;
         pivotedFrom = opposed;
       }
     }
 
     this.activeBranch = branchId;
-    const nextStage = Math.min(3, this.branchStages[branchId] + 1);
+    const nextStage = Math.min(MAX_ACTS, this.branchStages[branchId] + 1);
     this.branchStages[branchId] = nextStage;
 
     const stageDef = branch.stages[String(nextStage)];
@@ -217,7 +219,7 @@ export class WorldStateMachine {
     }
 
     let triggeredEnding: EndingDef | null = null;
-    if (nextStage === 3) {
+    if (nextStage === MAX_ACTS) {
       triggeredEnding = this.episode.endings[branch.endingId];
       this.completeEnding(triggeredEnding);
     }

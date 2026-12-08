@@ -177,6 +177,7 @@
   "initialFlags": {
     "tribe_spawned": false,
     "tree_burning": false,
+    "campfire_lit": false,
     "spear_in_tree": false,
     "fish_floating": false,
     "fish_on_bank": false,
@@ -194,15 +195,19 @@
       "countersBranch": "taboo_of_dark",
       "stages": {
         "1": {
-          "caption": "Warmth! The tribe gathers curiously around the glowing spark.",
+          "caption": "Act 1 — First Spark: Lightning kisses the log and curious villagers gather!",
           "setFlags": { "tree_burning": true, "fish_floating": true }
         },
         "2": {
-          "caption": "Torches and sizzling fish! Fire is officially the hottest trend.",
-          "setFlags": { "fish_on_bank": true, "fish_roasted": true }
+          "caption": "Act 2 — Viral Warmth: Embers spread to a hearth as fish leap onto the bank!",
+          "setFlags": { "campfire_lit": true, "fish_on_bank": true }
         },
         "3": {
-          "caption": "The whole valley celebrates humanity's first warm hearth!",
+          "caption": "Act 3 — Turning Point: Roasted fish sizzles! Embrace the feast—or fear the flame?",
+          "setFlags": { "fish_roasted": true }
+        },
+        "4": {
+          "caption": "Act 4 — Dawn of Fire: The valley unites around humanity's first eternal hearth!",
           "setFlags": {}
         }
       }
@@ -214,15 +219,19 @@
       "endingId": "taboo_of_dark",
       "stages": {
         "1": {
-          "caption": "Ouch! One singed finger and whispers of fire-fear begin...",
+          "caption": "Act 1 — First Burn: One singed finger sparks nervous whispers about the glowing log.",
           "setFlags": { "tree_burning": true }
         },
         "2": {
-          "caption": "Fire panic is spreading! Villagers eye the flames with dread.",
+          "caption": "Act 2 — Superstition: Villagers back away, pointing at the crackling 'angry sun'.",
           "setFlags": {}
         },
         "3": {
-          "caption": "Put it out! The tribe rushes to drown the flame forever!",
+          "caption": "Act 3 — Turning Point: Panic boils! Frame warmth to calm them, or fan the dread...",
+          "setFlags": {}
+        },
+        "4": {
+          "caption": "Act 4 — Extinguished: The tribe drowns the flame and swears an oath to the dark!",
           "setFlags": { "fire_extinguished": true }
         }
       }
@@ -234,15 +243,19 @@
       "endingId": "first_war",
       "stages": {
         "1": {
-          "caption": "Sharp sticks are trending! Grumpy factions start to form...",
+          "caption": "Act 1 — Sharp Sticks: Pointy branches go viral as hunters show off in the clearing.",
           "setFlags": { "spear_in_tree": true }
         },
         "2": {
-          "caption": "Tempers flare across the clearing! One more spark and it's war.",
+          "caption": "Act 2 — Rival Camps: The tribe splits into grumpy east & west spear factions!",
           "setFlags": {}
         },
         "3": {
-          "caption": "All-out Stone Age chaos! Nobody invented diplomacy yet!",
+          "caption": "Act 3 — Turning Point: Spears raised! Frame peace & love to pivot—or let chaos erupt.",
+          "setFlags": {}
+        },
+        "4": {
+          "caption": "Act 4 — Stone Age Clash: Tempers snap and humanity's first war sweeps the valley!",
           "setFlags": {}
         }
       }
@@ -255,15 +268,19 @@
       "countersBranch": "first_war",
       "stages": {
         "1": {
-          "caption": "Sharing berries and stacking timber! Community is catching on.",
+          "caption": "Act 1 — Helping Hands: Berry-sharing and timber-hauling catch on across the meadow!",
           "setFlags": {}
         },
         "2": {
-          "caption": "Solidarity and love sweep the valley—a tiny new villager arrives!",
+          "caption": "Act 2 — Growing Shelter: Walls rise and romance blooms—a tiny new villager arrives!",
           "setFlags": { "baby_born": true }
         },
         "3": {
-          "caption": "Together they built humanity's very first golden village!",
+          "caption": "Act 3 — Turning Point: The settlement thrives! One more moment of unity seals peace.",
+          "setFlags": {}
+        },
+        "4": {
+          "caption": "Act 4 — Golden Age: Strangers become neighbors and found humanity's first village!",
           "setFlags": {}
         }
       }
@@ -275,15 +292,19 @@
       "endingId": "great_drought",
       "stages": {
         "1": {
-          "caption": "Hydration goes viral! 3–4 villagers gather as the pond dips slightly.",
+          "caption": "Act 1 — Hydration Craze: 3 villagers rush to the pond as water-sipping trends!",
           "setFlags": {}
         },
         "2": {
-          "caption": "6–7 drinkers at once! The pond is down to half—mud rims appear!",
+          "caption": "Act 2 — Receding Shore: 5 drinkers crowd the basin—the pond begins to dry!",
           "setFlags": {}
         },
         "3": {
-          "caption": "Not a drop left! The valley pond cracks completely dry!",
+          "caption": "Act 3 — Turning Point: Mud cracks appear! Pivot to fire or shelter before it's dry!",
+          "setFlags": {}
+        },
+        "4": {
+          "caption": "Act 4 — Bone Dry: Not a single drop remains—the entire valley pond cracks apart!",
           "setFlags": { "pond_dried": true }
         }
       }

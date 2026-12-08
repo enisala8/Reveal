@@ -32,11 +32,15 @@ export class GameScene extends Phaser.Scene {
   private endingOverlay!: EndingOverlay;
 
   // World ambiance & dynamic branch FX layers
-  private pondDryOverlay!: Phaser.GameObjects.Graphics;
+  private bgDryImage!: Phaser.GameObjects.Image;
   private pondRippleGfx!: Phaser.GameObjects.Graphics;
   private worldPropsGfx!: Phaser.GameObjects.Graphics;
   private wildlifeGfx!: Phaser.GameObjects.Graphics;
   private fxLayer!: Phaser.GameObjects.Container;
+  private trendBanner!: Phaser.GameObjects.Container;
+  private trendBannerBg!: Phaser.GameObjects.Graphics;
+  private trendBannerText!: Phaser.GameObjects.Text;
+  private trendBannerTimer: Phaser.Time.TimerEvent | null = null;
   private rippleTime = 0;
   private fxClock = 0;
   private birdX = -30;
@@ -100,11 +104,15 @@ export class GameScene extends Phaser.Scene {
     this.episode = episode1Raw as EpisodeConfig;
     this.worldState = new WorldStateMachine(this.episode);
 
-    // 1. Hand-Painted Wide-FOV 2.5D Prehistoric Clearing Background
+    // 1. Hand-Painted Wide-FOV 2.5D Prehistoric Clearing Background (Wet + Smooth Crossfade Drought Map)
     this.add.image(195, 422, 'bg_ep01_empty').setDisplaySize(390, 844).setDepth(0);
+    this.bgDryImage = this.add
+      .image(195, 422, 'bg_ep01_dry')
+      .setDisplaySize(390, 844)
+      .setDepth(5)
+      .setAlpha(0);
 
-    // 2. Dynamic Pond Dry/Cracked Mud Layer & Animated Ripples
-    this.pondDryOverlay = this.add.graphics().setDepth(15);
+    // 2. Animated Pond Ripples
     this.pondRippleGfx = this.add.graphics().setDepth(20);
 
     // 3. Cave Wall Etchings Container (upper-right sandstone alcove)
@@ -188,6 +196,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.buildHintBubble();
+    this.buildTrendBanner();
     this.buildGalleryModal();
     this.bindEvents();
     this.bindCaptureInput();
@@ -276,8 +285,9 @@ export class GameScene extends Phaser.Scene {
         const wall = this.episode.world.caveWall;
         const etch = this.add
           .image(wall.centerX, wall.centerY, restoreKey)
-          .setDisplaySize(96, 96)
-          .setAlpha(0.95);
+          .setDisplaySize(94, 94)
+          .setBlendMode(Phaser.BlendModes.MULTIPLY)
+          .setAlpha(0.92);
         this.caveWallEtchings.add(etch);
         this.etchingImages.push(etch);
       };
@@ -436,6 +446,71 @@ export class GameScene extends Phaser.Scene {
       alpha: 0,
       duration: 150,
       onComplete: () => this.hintBubble.setVisible(false),
+    });
+  }
+
+  private buildTrendBanner(): void {
+    this.trendBanner = this.add.container(195, 114).setDepth(1180).setVisible(false);
+    this.trendBannerBg = this.add.graphics();
+    this.trendBannerText = this.add
+      .text(0, 0, '', {
+        fontFamily: 'Fredoka, Nunito, sans-serif',
+        fontSize: '12px',
+        fontStyle: '600',
+        color: THEME.css.inkPrimary,
+        align: 'center',
+      })
+      .setOrigin(0.5);
+    this.trendBanner.add([this.trendBannerBg, this.trendBannerText]);
+  }
+
+  private showTrendBanner(branchId: BranchId, act: number, pivotedFrom: BranchId | null): void {
+    if (this.trendBannerTimer) {
+      this.trendBannerTimer.remove(false);
+      this.trendBannerTimer = null;
+    }
+
+    const icons: Record<BranchId, string> = {
+      children_of_fire: '🔥',
+      taboo_of_dark: '🌑',
+      first_war: '⚔️',
+      first_village: '🏡',
+      great_drought: '💧',
+    };
+    const branchName = this.episode.branches[branchId].name;
+    const dots = Array.from({ length: 4 }, (_, i) => (i < act ? '●' : '○')).join('');
+    const prefix = pivotedFrom ? '↺ PIVOT • ' : 'TREND • ';
+    this.trendBannerText.setText(`${prefix}${icons[branchId]} ${branchName}  ${dots}`);
+
+    const bounds = this.trendBannerText.getBounds();
+    const w = Math.max(210, Math.min(346, bounds.width + 28));
+    const h = 30;
+    this.trendBannerBg.clear();
+    this.trendBannerBg.fillStyle(THEME.shadow, 0.2);
+    this.trendBannerBg.fillRoundedRect(-w / 2, -h / 2 + 2.5, w, h, 15);
+    this.trendBannerBg.fillStyle(THEME.bgCard, 0.96);
+    this.trendBannerBg.lineStyle(1.4, THEME.accentGold, 0.95);
+    this.trendBannerBg.fillRoundedRect(-w / 2, -h / 2, w, h, 15);
+    this.trendBannerBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 15);
+
+    this.trendBanner.setVisible(true).setAlpha(0).setY(102);
+    this.tweens.killTweensOf(this.trendBanner);
+    this.tweens.add({
+      targets: this.trendBanner,
+      alpha: 1,
+      y: 114,
+      duration: 220,
+      ease: 'Back.easeOut',
+    });
+
+    this.trendBannerTimer = this.time.delayedCall(3400, () => {
+      this.tweens.add({
+        targets: this.trendBanner,
+        alpha: 0,
+        y: 106,
+        duration: 200,
+        onComplete: () => this.trendBanner.setVisible(false),
+      });
     });
   }
 
@@ -763,6 +838,7 @@ export class GameScene extends Phaser.Scene {
 
       if (transition.branchId) {
         this.agentAI.boostBranchBias(transition.branchId);
+        this.showTrendBanner(transition.branchId, transition.newStage, transition.pivotedFrom);
         if (transition.pivotedFrom) {
           this.showHintBubble('Culture shifted! The tribe turned away from the old trend.');
         }
@@ -779,7 +855,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Executes the 5 Cultural Waves (3 escalating waves per path + 4.0s cinematic ending sequences).
+   * Executes the 5 Cultural Waves (4 escalating Acts per path + immediate tribe rallies + 4.0s cinematic endings).
    */
   private executeBranchChoreography(
     branchId: BranchId,
@@ -794,6 +870,11 @@ export class GameScene extends Phaser.Scene {
       saveSystem.clearActiveSession();
     }
 
+    // Immediate visible tribe trend rally for Acts 1-3 so every snapshot transforms the clearing!
+    if (stage < 4 && branchId !== 'great_drought') {
+      this.agentAI.rallyTrend(branchId, stage);
+    }
+
     if (branchId === 'children_of_fire') {
       if (stage === 1) {
         if (!this.fireActiveOnLog) {
@@ -802,19 +883,27 @@ export class GameScene extends Phaser.Scene {
           this.fireScale = 1.0;
         }
         audioManager.playFireCrackle();
+        this.spawnWarmSparkles(fallenLog.cx, fallenLog.cy - 10);
         this.animateProjectile(314, 502, pond.cx + 16, pond.cy, 0x8e897f, 'stone', () => {
           this.spawnWaterSplash(pond.cx + 16, pond.cy);
           audioManager.playWaterSplash();
           this.fishState = 'floating';
         });
       } else if (stage === 2) {
-        this.fishState = 'roasted';
         this.campfireActive = true;
+        this.fishState = 'bank';
         audioManager.playFireCrackle();
-        this.spawnWarmSparkles(fishBank.x, fishBank.y - 8);
         this.spawnWarmSparkles(campfire.x, campfire.y - 8);
+        this.spawnWarmSparkles(fishBank.x, fishBank.y - 8);
       } else if (stage === 3) {
-        // 4.0s Golden Celebration Cinematic -> Victory 1: Children of the Flame
+        // Act 3 Turning Point: sizzling roasted fish feast!
+        this.campfireActive = true;
+        this.fishState = 'roasted';
+        audioManager.playCrowdReaction(true);
+        this.spawnWarmSparkles(fishBank.x, fishBank.y - 10);
+        this.spawnWarmSparkles(campfire.x, campfire.y - 10);
+      } else if (stage === 4) {
+        // Act 4: 4.0s Golden Celebration Cinematic -> Victory 1: Children of the Flame
         audioManager.setMood('victory');
         audioManager.playCrowdReaction(true);
         this.showCinematicWash(0xffd978, 0.22);
@@ -831,18 +920,23 @@ export class GameScene extends Phaser.Scene {
           this.strikeLightning(fallenLog.cx, fallenLog.cy - 8);
           this.fireActiveOnLog = true;
         }
-        this.fireScale = 1.25;
+        this.fireScale = 1.2;
         audioManager.playCrowdReaction(false);
         this.spawnWarmSparkles(fallenLog.cx, fallenLog.cy - 8);
       } else if (stage === 2) {
-        this.fireScale = 1.5;
+        this.fireScale = 1.45;
         audioManager.setMood('tension');
         audioManager.playFireCrackle();
-        this.showCinematicWash(0xc9541e, 0.12);
+        this.showCinematicWash(0xc9541e, 0.1);
       } else if (stage === 3) {
-        // 4.0s Water-Dousing & Billowing Steam Cinematic -> Bad Ending 1: Taboo of the Dark
+        this.fireScale = 1.65;
         audioManager.setMood('tension');
-        this.fireScale = 1.8;
+        audioManager.playCrowdReaction(false);
+        this.showCinematicWash(0xc9541e, 0.14);
+      } else if (stage === 4) {
+        // Act 4: 4.0s Water-Dousing & Billowing Steam Cinematic -> Bad Ending 1: Taboo of the Dark
+        audioManager.setMood('tension');
+        this.fireScale = 1.85;
         audioManager.playFireCrackle();
         this.showCinematicWash(0xc9541e, 0.18);
         this.agentAI.triggerPyrophobiaPanic(
@@ -869,11 +963,17 @@ export class GameScene extends Phaser.Scene {
         });
       } else if (stage === 2) {
         audioManager.setMood('tension');
-        this.showCinematicWash(0xa8241c, 0.12);
+        this.showCinematicWash(0xa8241c, 0.1);
         this.animateProjectile(118, 280, 224, 340, 0x7b522c, 'spear');
         audioManager.playCrowdReaction(false);
       } else if (stage === 3) {
-        // 4.0s Chaos, Spear Chase, Dust Puffs & Screen Shake -> Bad Ending 2: The First War
+        audioManager.setMood('tension');
+        this.showCinematicWash(0xa8241c, 0.16);
+        this.cameras.main.shake(160, 0.005);
+        this.animateProjectile(290, 540, 96, 540, 0x7b522c, 'spear');
+        audioManager.playCrowdReaction(false);
+      } else if (stage === 4) {
+        // Act 4: 4.0s Chaos, Spear Chase, Dust Puffs & Screen Shake -> Bad Ending 2: The First War
         this.spearStuckInTree = false;
         audioManager.setMood('tension');
         this.showCinematicWash(0xa8241c, 0.24);
@@ -896,8 +996,11 @@ export class GameScene extends Phaser.Scene {
         audioManager.playCrowdReaction(true);
         this.spawnWarmSparkles(296, 640);
       } else if (stage === 3) {
-        // 4.0s Golden Age Village Celebration -> Victory 2: The First Village
         this.advanceHutConstruction();
+        audioManager.playCrowdReaction(true);
+        this.spawnWarmSparkles(266, 636);
+      } else if (stage === 4) {
+        // Act 4: 4.0s Golden Age Village Celebration -> Victory 2: The First Village
         audioManager.setMood('victory');
         audioManager.playCrowdReaction(true);
         this.showCinematicWash(0xffd978, 0.22);
@@ -908,20 +1011,23 @@ export class GameScene extends Phaser.Scene {
       }
     } else if (branchId === 'great_drought') {
       if (stage === 1) {
-        // Wave 1: 3-4 drinkers, pond dips slightly
-        this.agentAI.setDrinkerCount(4);
-        this.pondDryLevel = 0.25;
+        this.agentAI.setDrinkerCount(3);
+        this.pondDryLevel = 0.35;
         this.redrawPondDryOverlay();
         audioManager.playWaterSplash();
       } else if (stage === 2) {
-        // Wave 2: 6-7 drinkers, pond drops to half with mud rim warning
+        this.agentAI.setDrinkerCount(5);
+        this.pondDryLevel = 0.62;
+        this.redrawPondDryOverlay();
+        audioManager.playWaterSplash();
+      } else if (stage === 3) {
         this.agentAI.setDrinkerCount(7);
-        this.pondDryLevel = 0.58;
+        this.pondDryLevel = 0.84;
         this.redrawPondDryOverlay();
         audioManager.setMood('tension');
         audioManager.playWaterSplash();
-      } else if (stage === 3) {
-        // 4.0s Cracked Mud, Flopping Fish, Thirst Bubbles & Collapses -> Bad Ending 3: Great Drought
+      } else if (stage === 4) {
+        // Act 4: 4.0s Cracked Mud, Flopping Fish, Thirst Bubbles & Gradual Faint -> Bad Ending 3: Great Drought
         audioManager.setMood('tension');
         this.showCinematicWash(0x9e743c, 0.2);
         this.agentAI.setDrinkerCount(8);
@@ -1158,44 +1264,19 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Smoothly crossfades the real hand-painted dried-pond map (bg_ep01_dry.png)
+   * over bg_ep01_empty.png instead of drawing an artificial brown ellipse!
+   */
   private redrawPondDryOverlay(): void {
-    const g = this.pondDryOverlay;
-    g.clear();
-    if (this.pondDryLevel <= 0) return;
-
-    const { cx, cy, rx, ry } = this.episode.world.pond;
-    if (this.pondDryLevel < 0.8) {
-      // Receding shoreline mud ring (Stage 2: 4 drinkers)
-      g.lineStyle(14, 0x9b8258, 0.65);
-      g.strokeEllipse(cx, cy, rx * 1.92, ry * 1.85);
-      return;
-    }
-
-    // Fully dried cracked mud basin (Stage 3: Drought!)
-    g.fillStyle(0xa88b5e, 0.94);
-    g.fillEllipse(cx, cy, rx * 2.02, ry * 1.92);
-    g.fillStyle(0x95784d, 0.9);
-    g.fillEllipse(cx, cy, rx * 1.65, ry * 1.52);
-
-    // Cracked mud fissure web
-    g.lineStyle(1.8, 0x5c462a, 0.85);
-    const cracks: Array<[number, number, number, number]> = [
-      [-64, -14, -22, 4],
-      [-22, 4, 18, -18],
-      [18, -18, 62, -6],
-      [-22, 4, -8, 34],
-      [18, -18, 32, 26],
-      [-48, 22, -8, 34],
-      [-8, 34, 46, 22],
-      [-10, -34, 18, -18],
-      [32, 26, 68, 12],
-    ];
-    for (const [x1, y1, x2, y2] of cracks) {
-      g.beginPath();
-      g.moveTo(cx + x1, cy + y1);
-      g.lineTo(cx + x2, cy + y2);
-      g.strokePath();
-    }
+    const targetAlpha = Phaser.Math.Clamp(this.pondDryLevel, 0, 1);
+    this.tweens.killTweensOf(this.bgDryImage);
+    this.tweens.add({
+      targets: this.bgDryImage,
+      alpha: targetAlpha,
+      duration: 950,
+      ease: 'Sine.easeInOut',
+    });
   }
 
   private drawDynamicWorldProps(t: number): void {
@@ -1474,42 +1555,26 @@ export class GameScene extends Phaser.Scene {
       this.lastWallDataUrl = texSrc.src;
     }
 
-    // Fade previous etchings slightly so the newest painting stands out boldly
+    // Clear previous etchings so ONLY 1 clean, crisp carved painting sits on the sandstone wall!
     for (const prev of this.etchingImages) {
-      prev.setAlpha(Math.max(0.1, prev.alpha * 0.3));
+      prev.destroy();
     }
+    this.etchingImages = [];
 
     if (this.textures.exists(result.wallTextureKey)) {
-      // 0.5s warm golden-cream reveal glow behind the new cave painting
-      const revealGlow = this.add
-        .circle(wall.centerX, wall.centerY, 54, 0xfff1c4, 0.72)
-        .setDepth(28);
-      this.tweens.add({
-        targets: revealGlow,
-        scale: 1.32,
-        alpha: 0,
-        duration: 500,
-        ease: 'Quad.easeOut',
-        onComplete: () => revealGlow.destroy(),
-      });
-
       const etch = this.add
         .image(wall.centerX, wall.centerY, result.wallTextureKey)
-        .setDisplaySize(96, 96)
+        .setDisplaySize(94, 94)
         .setAngle(Phaser.Math.Between(-2, 2))
+        .setBlendMode(Phaser.BlendModes.MULTIPLY)
         .setAlpha(0);
 
       this.caveWallEtchings.add(etch);
       this.etchingImages.push(etch);
 
-      while (this.etchingImages.length > 3) {
-        const oldest = this.etchingImages.shift();
-        oldest?.destroy();
-      }
-
       this.tweens.add({
         targets: etch,
-        alpha: 0.98,
+        alpha: 0.92,
         duration: 240,
         ease: 'Quad.easeOut',
       });
@@ -1578,7 +1643,9 @@ export class GameScene extends Phaser.Scene {
     this.lastWallDataUrl = null;
     saveSystem.clearActiveSession();
 
-    this.pondDryOverlay.clear();
+    this.tweens.killTweensOf(this.bgDryImage);
+    this.bgDryImage.setAlpha(0);
+    this.trendBanner.setVisible(false).setAlpha(0);
     this.worldPropsGfx.clear();
     this.fxLayer.removeAll(true);
 

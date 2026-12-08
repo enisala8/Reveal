@@ -203,6 +203,19 @@ export class AgentAI {
     this.scene = scene;
     this.episode = episode;
     this.navGrid = new NavGrid();
+
+    // Pre-snap every POI and pond drink slot onto guaranteed walkable tiles (zero stuck targets!)
+    for (const poi of WORLD_POIS) {
+      const safe = this.navGrid.findNearestWalkable(poi.x, poi.y);
+      poi.x = safe.x;
+      poi.y = safe.y;
+    }
+    for (const slot of POND_DRINK_SLOTS) {
+      const safe = this.navGrid.findNearestWalkable(slot.x, slot.y);
+      slot.x = safe.x;
+      slot.y = safe.y;
+    }
+
     this.createRoster();
   }
 
@@ -336,7 +349,138 @@ export class AgentAI {
   }
 
   boostBranchBias(branchId: BranchId): void {
-    this.branchBias[branchId] = Math.min(3, (this.branchBias[branchId] ?? 0) + 1);
+    this.branchBias[branchId] = Math.min(4, (this.branchBias[branchId] ?? 0) + 1);
+  }
+
+  /**
+   * Immediate visible tribe reaction to a broadcast trend so every snapshot feels unmistakably impactful!
+   */
+  rallyTrend(branchId: BranchId, act: number): void {
+    const active = this.npcs.filter(
+      (n) => n.spawned && n.state !== 'COLLAPSED' && n.state !== 'CELEBRATE'
+    );
+    if (active.length === 0) return;
+
+    const count = Math.min(active.length, act === 1 ? 3 : act === 2 ? 5 : 6);
+    const chosen = active.slice(0, count);
+
+    if (branchId === 'children_of_fire') {
+      const target = act >= 2 ? this.episode.world.campfire : this.episode.world.fallenLog;
+      const cx = 'x' in target ? target.x : target.cx;
+      const cy = 'y' in target ? target.y : target.cy;
+      chosen.forEach((npc, idx) => {
+        const angle = (idx / Math.max(1, chosen.length)) * Math.PI * 2 + 0.4;
+        const dest = this.navGrid.findNearestWalkable(
+          cx + Math.cos(angle) * 46,
+          cy + Math.sin(angle) * 32 + 16
+        );
+        npc.state = 'CHOREOGRAPHED';
+        npc.stateTimer = 4.6;
+        npc.stateLockTimer = 2.6;
+        npc.stuckTimer = 0;
+        npc.role = 'log_observer';
+        npc.currentAction = 'inspecting_log';
+        npc.activePoi = {
+          id: 'rally_fire',
+          zone: 'upper_left_log',
+          kind: 'inspect',
+          x: dest.x,
+          y: dest.y,
+          facing: cx >= dest.x ? 1 : -1,
+          roleTag: 'log_observer',
+          actionType: 'inspecting_log',
+        };
+        npc.rig.setProp('stick');
+        npc.rig.setMood('happy');
+        npc.path = this.navGrid.findPath(npc.x, npc.y, dest.x, dest.y);
+        npc.pathIndex = 0;
+        this.showBubble(npc, idx % 2 === 0 ? '🔥' : '✨', 3.2);
+      });
+    } else if (branchId === 'taboo_of_dark') {
+      chosen.forEach((npc, idx) => {
+        const dest = this.navGrid.findNearestWalkable(
+          240 + (idx % 3) * 36,
+          310 + Math.floor(idx / 3) * 48
+        );
+        npc.state = 'CHOREOGRAPHED';
+        npc.stateTimer = 4.2;
+        npc.stateLockTimer = 2.4;
+        npc.stuckTimer = 0;
+        npc.role = 'log_observer';
+        npc.currentAction = 'inspecting_log';
+        npc.activePoi = {
+          id: 'rally_fear',
+          zone: 'upper_right_cave',
+          kind: 'observe',
+          x: dest.x,
+          y: dest.y,
+          facing: -1,
+          roleTag: 'log_observer',
+          actionType: 'inspecting_log',
+        };
+        npc.rig.setMood('scared');
+        npc.path = this.navGrid.findPath(npc.x, npc.y, dest.x, dest.y);
+        npc.pathIndex = 0;
+        this.showBubble(npc, idx % 2 === 0 ? '😱' : '🚫', 3.2);
+      });
+    } else if (branchId === 'first_war') {
+      chosen.forEach((npc, idx) => {
+        const isLeftCamp = idx % 2 === 0;
+        const dest = this.navGrid.findNearestWalkable(
+          isLeftCamp ? 78 + (idx * 8) : 312 - (idx * 8),
+          536 + (idx % 3) * 26
+        );
+        npc.state = 'CHOREOGRAPHED';
+        npc.stateTimer = 4.8;
+        npc.stateLockTimer = 2.6;
+        npc.stuckTimer = 0;
+        npc.role = 'spear_hunter';
+        npc.currentAction = 'waving_spear';
+        npc.activePoi = {
+          id: 'rally_war',
+          zone: isLeftCamp ? 'lower_left_trees' : 'lower_right_meadow',
+          kind: 'spear',
+          x: dest.x,
+          y: dest.y,
+          facing: isLeftCamp ? 1 : -1,
+          roleTag: 'spear_hunter',
+          actionType: 'waving_spear',
+        };
+        npc.rig.setProp('spear');
+        npc.rig.setMood('angry');
+        npc.path = this.navGrid.findPath(npc.x, npc.y, dest.x, dest.y);
+        npc.pathIndex = 0;
+        this.showBubble(npc, idx % 2 === 0 ? '💢' : '⚔️', 3.2);
+      });
+    } else if (branchId === 'first_village') {
+      chosen.forEach((npc, idx) => {
+        const dest = this.navGrid.findNearestWalkable(
+          230 + (idx % 3) * 34,
+          622 + Math.floor(idx / 3) * 30
+        );
+        npc.state = 'CHOREOGRAPHED';
+        npc.stateTimer = 4.8;
+        npc.stateLockTimer = 2.6;
+        npc.stuckTimer = 0;
+        npc.role = 'hut_builder';
+        npc.currentAction = idx % 2 === 0 ? 'carrying_wood' : 'in_love';
+        npc.activePoi = {
+          id: 'rally_village',
+          zone: 'lower_right_meadow',
+          kind: 'build_hut',
+          x: dest.x,
+          y: dest.y,
+          facing: 1,
+          roleTag: 'hut_builder',
+          actionType: npc.currentAction,
+        };
+        npc.rig.setProp(idx % 2 === 0 ? 'wood' : 'berry');
+        npc.rig.setMood(idx % 2 === 0 ? 'happy' : 'love');
+        npc.path = this.navGrid.findPath(npc.x, npc.y, dest.x, dest.y);
+        npc.pathIndex = 0;
+        this.showBubble(npc, idx % 2 === 0 ? '🪵' : '❤️', 3.2);
+      });
+    }
   }
 
   getNpcById(id: string): CavemanNPC | undefined {
@@ -989,8 +1133,24 @@ export class AgentAI {
         if (moving) {
           pose = 'walk';
         } else {
-          pose = npc.activePoi?.kind === 'drink' ? 'drink' : 'idle';
+          const k = npc.activePoi?.kind;
+          pose =
+            k === 'drink'
+              ? 'drink'
+              : k === 'spear'
+                ? 'spear_windup'
+                : k === 'build_hut'
+                  ? 'build_hut'
+                  : k === 'inspect'
+                    ? 'inspect'
+                    : 'idle';
           if (npc.activePoi) npc.rig.setFacing(npc.activePoi.facing);
+          if (npc.stateTimer > 0) {
+            npc.stateTimer -= dtSeconds;
+            if (npc.stateTimer <= 0 && npc.activePoi?.id !== 'choreo_drink') {
+              this.startWanderToPoi(npc);
+            }
+          }
         }
       } else if (npc.state === 'CELEBRATE') {
         const moving = this.followPath(npc, 54, dtSeconds);
@@ -1056,14 +1216,35 @@ export class AgentAI {
       else if (npc.state === 'WALL_REACT') mood = 'surprised';
       npc.rig.setMood(mood);
 
-      // 1-second anti-stuck recovery for any moving villager
-      if (npc.state === 'WANDER' || npc.state === 'PANIC') {
+      // Universal 1.0s anti-stuck recovery for ALL moving states (WANDER, ENTERING, EXITING, PANIC, CHOREOGRAPHED, CELEBRATE)
+      const isMovingState =
+        npc.state === 'WANDER' ||
+        npc.state === 'PANIC' ||
+        npc.state === 'ENTERING' ||
+        npc.state === 'EXITING' ||
+        (npc.state === 'CHOREOGRAPHED' && npc.pathIndex < npc.path.length) ||
+        (npc.state === 'CELEBRATE' && npc.pathIndex < npc.path.length);
+
+      if (isMovingState) {
         const moved = Math.hypot(npc.x - npc.lastCheckX, npc.y - npc.lastCheckY);
-        if (moved < 5) {
+        if (moved < 4.5) {
           npc.stuckTimer += dtSeconds;
           if (npc.stuckTimer >= 1.0) {
             npc.stuckTimer = 0;
-            this.startWanderToPoi(npc);
+            if (npc.state === 'ENTERING') {
+              const entry = EDGE_PORTALS[npc.exitPortalIndex % EDGE_PORTALS.length].entry;
+              const safe = this.navGrid.findNearestWalkable(entry.x, entry.y);
+              npc.x = safe.x;
+              npc.y = safe.y;
+              this.startWanderToPoi(npc);
+            } else if (npc.state === 'CHOREOGRAPHED' || npc.state === 'CELEBRATE') {
+              // Snap cleanly to end of path so choreographed villagers never freeze on a rock edge
+              npc.pathIndex = npc.path.length;
+            } else {
+              this.startWanderToPoi(npc);
+            }
+            npc.lastCheckX = npc.x;
+            npc.lastCheckY = npc.y;
           }
         } else {
           npc.stuckTimer = 0;

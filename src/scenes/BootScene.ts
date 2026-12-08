@@ -6,8 +6,9 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // 2.5D hand-painted wide-FOV background map (no characters or UI baked in)
+    // 2.5D hand-painted wide-FOV background maps (wet & sun-baked drought basin)
     this.load.image('bg_ep01_empty', './assets/bg_ep01_empty.png');
+    this.load.image('bg_ep01_dry', './assets/bg_ep01_dry.png');
 
     // Hand-painted Prehistoric Top HUD badges
     this.load.image('hud_badge', './assets/hud_badge.png');
